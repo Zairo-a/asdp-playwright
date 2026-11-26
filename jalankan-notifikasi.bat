@@ -1,7 +1,13 @@
 @echo off
 REM ============================================================
 REM  Jalankan test NOTIFIKASI (Kategori, Template, Kirim Notifikasi, Trigger Otomatis)
-REM   Isi: daftar, validasi form, temuan draft. Ubah: kategori ^& template QA, trigger QA NONAKTIF, lalu dihapus. TIDAK ADA notifikasi yang dikirim (tanpa Simpan draft / Konfirmasi Kirim).
+REM   Isi: daftar, validasi form, temuan draft. Ubah: kategori ^& template QA, trigger QA, lalu dihapus.
+REM   UJI AKSI (notifikasi-aksi-ubah): Export, hapus massal, pratinjau, riwayat versi, varian kanal, aktif/nonaktif,
+REM   lihat log, draft/lanjutkan/duplikat, kirim terjadwal -^> ubah/jeda/lanjutkan/batalkan, berulang, relatif, batas,
+REM   segmen/rute (tidak dikirim), KIRIM SEKARANG In-App
+REM   HANYA ke akun uji web (ASDP_WEB_IDENTIFIER), lalu cek lonceng notifikasi di web Ferizy.
+REM   Kampanye QA tidak bisa dihapus -^> tiap run meninggalkan +-4 baris kampanye QA (disetujui).
+REM   Cek web butuh web-auth.json: jalankan simpan-login-web.bat dulu (login manual, ada Turnstile).
 REM  1) Login ulang otomatis -> sesi baru disimpan ke auth.json
 REM  2) Test read-only, lalu test ubah data QA (dengan pembersihan otomatis)
 REM  3) Buka laporan
@@ -20,6 +26,10 @@ if errorlevel 1 (
 )
 
 echo.
+if not exist "web-auth.json" (
+  echo [!] web-auth.json belum ada: test cek lonceng web Ferizy akan DILEWATI.
+  echo     Jalankan simpan-login-web.bat dulu bila ingin cek web.
+)
 echo [2/3] Menjalankan test NOTIFIKASI...
 call npx playwright test --project=ui "UI.notifikasi"
 

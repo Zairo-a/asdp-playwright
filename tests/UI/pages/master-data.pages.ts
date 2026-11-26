@@ -218,6 +218,35 @@ export class MasterDataPage {
     await this.expectToast(/berhasil dihapus/i);
   }
 
+  /**
+   * HAPUS MASSAL lewat toolbar: cari `kata` → harus tepat `n` baris → "Pilih semua" → tombol "Hapus (n)".
+   * Jalur 1: konfirmasi → "Batal" → data tetap n. Jalur 2: konfirmasi → Hapus → toast → 0 baris.
+   * Mengembalikan { dialog, toast } untuk dicek di test.
+   */
+  async hapusMassal(kata: string, n: number) {
+    const pilih = async () => {
+      await this.goto({ search: kata });
+      await expect.poll(() => this.totalData(), { timeout: 20_000 }).toBe(n);
+      await this.tabel.getByRole('checkbox', { name: 'Pilih semua' }).check();
+      await expect(this.btnHapusMassal).toHaveText(`Hapus (${n})`);
+      await this.btnHapusMassal.click();
+      await expect(this.konfirmasi).toBeVisible();
+    };
+    await pilih();
+    const dialog = (await this.konfirmasi.innerText()).replace(/\s+/g, ' ').trim();
+    await this.konfirmasiKlik(/^(Batal|Kembali|Tidak)$/);
+    await this.goto({ search: kata });
+    await expect.poll(() => this.totalData(), { message: 'Batal → data tetap ada' }).toBe(n);
+    await pilih();
+    await this.konfirmasi.getByRole('button', { name: /^(Hapus|Ya.*)/ }).last().click();
+    const t = this.toast.first();
+    await expect(t).toBeVisible({ timeout: 15_000 });
+    const toast = (await t.innerText()).replace(/\s+/g, ' ').trim();
+    await this.goto({ search: kata });
+    await expect.poll(() => this.totalData(), { timeout: 20_000, message: 'semua terhapus' }).toBe(0);
+    return { dialog, toast };
+  }
+
   /** Hapus semua baris hasil pencarian `kata` (dipakai untuk bersih-bersih data uji). */
   async hapusSemuaHasilCari(kata: string) {
     await this.goto({ search: kata });

@@ -170,3 +170,15 @@ test.describe('Perusahaan — siklus data uji', () => {
     expect(await sel(p, KODE)).toBeNull();
   });
 });
+
+test.describe('Aksi toolbar — hapus massal', () => {
+  test('[Positif] PR-M1 Hapus massal: 2 data QA → Pilih semua → "Hapus (2)" → Batal (data tetap) → Hapus → keduanya hilang', async ({ page }) => {
+    test.setTimeout(240_000);
+    const p = new PerusahaanPage(page);
+    await p.goto();
+    const cari = `PT QA AUTO MASSAL ${acak(3)}`;
+    for (const i of [1, 2]) await p.tambah({ kode: AWALAN + acak(3), nama: `${cari} ${i}`, aktif: false });
+    const { dialog, toast } = await p.hapusMassal(cari, 2);
+    expect(toast, `dialog: ${dialog}`).toMatch(/berhasil|dihapus/i);
+  });
+});

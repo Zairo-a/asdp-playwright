@@ -246,3 +246,15 @@ test.describe('Pelabuhan — siklus data uji', () => {
     await p.tutupForm();
   });
 });
+
+test.describe('Aksi toolbar — hapus massal', () => {
+  test('[Positif] PL-M1 Hapus massal: 2 data QA → Pilih semua → "Hapus (2)" → Batal (data tetap) → Hapus → keduanya hilang', async ({ page }) => {
+    test.setTimeout(240_000);
+    const p = new PelabuhanPage(page);
+    await p.goto();
+    const cari = `${NAMA} MASSAL`;
+    for (const i of [1, 2]) await p.tambah({ kode: KODE + 'M' + i, nama: `${cari} ${i}`, ...KOTA, alamat: 'Jl. Uji Otomatis', kuotaGratis: '0', dermaga: ['QA DERMAGA M'] });
+    const { dialog, toast } = await p.hapusMassal(cari, 2);
+    expect(toast, `dialog: ${dialog}`).toMatch(/berhasil|dihapus/i);
+  });
+});

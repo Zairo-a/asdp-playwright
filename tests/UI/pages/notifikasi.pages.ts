@@ -9,7 +9,8 @@ import { MasterDataPage } from './master-data.pages';
 /*   Trigger Otomatis   /notification-triggers    (Event | Template | Kanal | Penerima | Delay | Status) */
 /* Rantai: Kategori (aktif) → Template (aktif) → Kirim Notifikasi / Trigger                         */
 /* CATATAN AMAN: draft Kirim Notifikasi TIDAK BISA DIHAPUS (menu hanya Lanjutkan/Duplikat, API 405) */
-/*   → automation TIDAK PERNAH menekan "Simpan draft" / "Konfirmasi Kirim".                         */
+/*   → hanya notifikasi-aksi-ubah.spec.ts (disetujui user 25 Nov) yang menekan Simpan draft / Konfirmasi Kirim, */
+/*     selalu Tertarget + CSV 1 kontak akun uji web (ASDP_WEB_IDENTIFIER).                          */
 /* ------------------------------------------------------------------ */
 
 export const unik = () => String(Date.now()).slice(-5);
@@ -148,16 +149,28 @@ const BASE = '/api/proxy/cms/notifications-management';
 type Jenis = 'categories' | 'templates' | 'triggers' | 'campaigns';
 
 export async function barisNotif(request: APIRequestContext, jenis: Jenis, cari = ''): Promise<any[]> {
-  const r = await request.fetch(`${BASE}/${jenis}?page=1&limit=100${cari ? `&search=${encodeURIComponent(cari)}` : ''}`, { headers: H });
-  const j: any = await r.json().catch(() => null);
-  return j?.result?.content?.[0]?.rows ?? [];
+  // koneksi ke server dev kadang terputus (ECONNRESET) → ulangi maks. 3x
+  for (let i = 0; ; i++) {
+    try {
+      const r = await request.fetch(`${BASE}/${jenis}?page=1&limit=100${cari ? `&search=${encodeURIComponent(cari)}` : ''}`, { headers: H });
+      const j: any = await r.json().catch(() => null);
+      return j?.result?.content?.[0]?.rows ?? [];
+    } catch (e) {
+      if (i >= 2) throw e;
+      await new Promise((res) => setTimeout(res, 3_000));
+    }
+  }
 }
 
 /** Hapus data uji QA: trigger (template QA) → template (kode awalan) → kategori (kode awalan). Draft kampanye tidak bisa dihapus. */
 export async function bersihkanNotifQA(request: APIRequestContext, awalanKat: string, awalanTpl: string) {
   const del = async (jenis: Jenis, ids: number[]) => {
     if (!ids.length) return;
-    await request.fetch(`${BASE}/${jenis}/action`, { method: 'POST', headers: H, data: JSON.stringify({ action: 'delete', ids }) });
+    for (let i = 0; i < 3; i++) {
+      const ok = await request.fetch(`${BASE}/${jenis}/action`, { method: 'POST', headers: H, data: JSON.stringify({ action: 'delete', ids }) }).then(() => true, () => false);
+      if (ok) break;
+      await new Promise((res) => setTimeout(res, 3_000));
+    }
   };
   const trg = (await barisNotif(request, 'triggers')).filter((x) => JSON.stringify(x).includes(awalanTpl));
   await del('triggers', trg.map((x) => x.id));
@@ -165,6 +178,12 @@ export async function bersihkanNotifQA(request: APIRequestContext, awalanKat: st
   await del('templates', tpl.map((x) => x.id));
   const kat = (await barisNotif(request, 'categories')).filter((x) => String(x.code ?? '').startsWith(awalanKat));
   await del('categories', kat.map((x) => x.id));
+  // yang tidak bisa dihapus (template dipakai kampanye → kategorinya juga tertahan) → NONAKTIFKAN agar tidak muncul di pilihan
+  const aksi = async (jenis: Jenis, ids: number[], action: string) => {
+    if (ids.length) await request.fetch(`${BASE}/${jenis}/action`, { method: 'POST', headers: H, data: JSON.stringify({ action, ids }) }).catch(() => {});
+  };
+  await aksi('templates', (await barisNotif(request, 'templates')).filter((x) => String(x.code ?? '').startsWith(awalanTpl) && x.is_active).map((x) => x.id), 'deactivate');
+  await aksi('categories', (await barisNotif(request, 'categories')).filter((x) => String(x.code ?? '').startsWith(awalanKat) && x.status === 'Aktif').map((x) => x.id), 'deactivate');
   const sisa = [
     ...(await barisNotif(request, 'triggers')).filter((x) => JSON.stringify(x).includes(awalanTpl)),
     ...(await barisNotif(request, 'templates')).filter((x) => String(x.code ?? '').startsWith(awalanTpl)),

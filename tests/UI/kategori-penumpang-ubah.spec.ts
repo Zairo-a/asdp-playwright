@@ -1,5 +1,5 @@
 import { test, expect, type BrowserContextOptions } from '@playwright/test';
-import { KategoriPage, acak, bersihkanQA, type DataKategori } from './pages/penumpang.pages';
+import { KategoriPage, acak, barisAPI, bersihkanQA, type DataKategori } from './pages/penumpang.pages';
 import { cekTemuan } from './pages/kapasitas.pages';
 import { bukaWeb, opsiPenumpangWeb, tungguSinkron } from './pages/ferizy.pages';
 
@@ -53,6 +53,12 @@ const LANGKAH_WEB = 'Web Ferizy → beranda → klik "Penumpang" (tunggu ±1 men
 
 test.describe('Kategori Penumpang — siklus data uji', () => {
   test('[Positif] KG-30 Tambah kategori (gratis tanpa kursi, tanpa identitas) → muncul di daftar dengan nilai benar', async ({ page }) => {
+    // Rentang usia uji (71–80) tidak boleh tumpang tindih dengan kategori AKTIF lain (aturan aplikasi).
+    // Bila master data sudah menutup rentang itu (mis. Lansia "60 ke atas" tanpa batas), siklus ini tidak bisa dijalankan.
+    const bentrok = (await barisAPI(page.request, '/passenger-categories'))
+      .filter((x) => x.is_active && x.min_age <= 80 && (x.max_age == null || x.max_age >= 71))
+      .map((x) => `${x.name} (${x.min_age}–${x.max_age ?? '∞'})`);
+    test.skip(bentrok.length > 0, `Blocked data: rentang usia 71–80 sudah dipakai kategori aktif ${bentrok.join(', ')}`);
     const p = new KategoriPage(page);
     await p.goto();
     const awal = await p.totalData();
@@ -181,5 +187,17 @@ test.describe('Kategori Penumpang — siklus data uji', () => {
     expect(await p.hapusData(KODE)).toMatch(/berhasil/i);
     await p.goto({ search: KODE });
     expect((await p.semuaBaris()).filter((x) => x.Kode === KODE)).toHaveLength(0);
+  });
+});
+
+test.describe('Aksi toolbar — hapus massal', () => {
+  test('[Positif] KG-M1 Hapus massal: 2 data QA → Pilih semua → "Hapus (2)" → Batal (data tetap) → Hapus → keduanya hilang', async ({ page }) => {
+    test.setTimeout(240_000);
+    const p = new KategoriPage(page);
+    await p.goto();
+    const X = acak(2); const cari = `QA Massal ${X}`;
+    for (const i of [1, 2]) await p.tambah({ ...DATA, kode: AWALAN + acak(3), nama: `${cari} ${i}`, aktif: false });
+    const { dialog, toast } = await p.hapusMassal(cari, 2);
+    expect(toast, `dialog: ${dialog}`).toMatch(/berhasil|dihapus/i);
   });
 });

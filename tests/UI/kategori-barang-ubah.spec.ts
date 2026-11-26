@@ -188,3 +188,15 @@ test.describe('Kategori Barang & Hewan — siklus data uji', () => {
     expect(await p.barisNama(NAMA_BARU)).toBeNull();
   });
 });
+
+test.describe('Aksi toolbar — hapus massal', () => {
+  test('[Positif] KB-M1 Hapus massal: 2 data QA → Pilih semua → "Hapus (2)" → Batal (data tetap) → Hapus → keduanya hilang', async ({ page }) => {
+    test.setTimeout(240_000);
+    const p = new BarangPage(page);
+    await p.goto();
+    const cari = `${AWALAN} ${acak(3)} MASSAL`;
+    for (const i of [1, 2]) await p.tambah({ nama: `${cari}${i}`, tipe: 'Barang', satuan: 'Kg', aktif: false });
+    const { dialog, toast } = await p.hapusMassal(cari, 2);
+    expect(toast, `dialog: ${dialog}`).toMatch(/berhasil|dihapus/i);
+  });
+});

@@ -300,4 +300,16 @@ test.describe('Golongan Kendaraan — siklus data uji', () => {
     await p.goto();
     expect(await p.totalData()).toBe(awal - 1);
   });
-}); 
+});
+
+test.describe('Aksi toolbar — hapus massal', () => {
+  test('[Positif] GK-M1 Hapus massal: 2 data QA → Pilih semua → "Hapus (2)" → Batal (data tetap) → Hapus → keduanya hilang', async ({ page }) => {
+    test.setTimeout(240_000);
+    const p = new GolonganPage(page);
+    await p.goto();
+    const cari = `QA MASSAL ${acak()}`;
+    for (const i of [1, 2]) await p.tambah({ ...DATA, kode: AWALAN + acak(), nama: `${cari} ${i}`, urutan: String(800 + Math.floor(Math.random() * 90) * 2 + i) }); // urutan wajib unik
+    const { dialog, toast } = await p.hapusMassal(cari, 2);
+    expect(toast, `dialog: ${dialog}`).toMatch(/berhasil|dihapus/i);
+  });
+});

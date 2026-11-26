@@ -203,7 +203,7 @@ test.describe('Aturan Harga — wizard langkah 2–4', () => {
     await p.tutup();
   });
 
-  for (const [id, nilai, lolos] of [['AH-22', '150', false], ['AH-23', '100', false], ['AH-24', '0', false], ['AH-25', '99,99', true], ['AH-26', '12,5', true]] as const) {
+  for (const [id, nilai, lolos] of [['AH-22', '150', false], ['AH-23', '100', false], ['AH-24', '0', false], ['AH-25', '99', true]] as const) {
     test(`[${lolos ? 'Edge' : 'Negatif'}] ${id} Diskon ${nilai}% → ${lolos ? 'diterima (lanjut ke 3/4)' : 'ditolak "lebih dari 0 dan maksimal 99,99"'}`, async ({ page }) => {
       const p = new AturanHargaPage(page);
       await keLangkah2(p);
@@ -217,6 +217,29 @@ test.describe('Aturan Harga — wizard langkah 2–4', () => {
       await p.tutup();
     });
   }
+
+  test('[Temuan] AH-T04 persen desimal "12,5" (sesuai contoh di form) → seharusnya diterima sebagai 12,5', async ({ page }) => {
+    const p = new AturanHargaPage(page);
+    await keLangkah2(p);
+    await p.isiLangkah2({ nominal: '12,5' });
+    const nilaiKoma = await p.nominal.inputValue();
+    await p.nominal.fill('12.5');
+    const nilaiTitik = await p.nominal.inputValue();
+    await p.nominal.fill('12,5');
+    await p.berikutnya();
+    const langkah = await p.langkah.innerText();
+    const pesan = await p.pesan();
+    await cekTemuan(page, {
+      id: 'AH-T04',
+      judul: 'Nominal persen tidak bisa desimal: koma dibuang ("12,5" jadi "125") padahal petunjuk form "Persentase boleh desimal (mis. 12,5)"',
+      langkah: ['Aturan Harga → Tambah aturan → isi langkah 1', 'Langkah 2: pilih Tarif Dasar, Tipe Diskon, Satuan %', 'Ketik Nominal "12,5" → Berikutnya'],
+      ekspektasi: 'Nominal tersimpan 12,5 dan lanjut ke langkah 3/4',
+      aktual: `Ketik "12,5" → kolom berisi "${nilaiKoma}"; ketik "12.5" → "${nilaiTitik}"; hasil: langkah ${langkah}${pesan.length ? `, pesan "${pesan.join(' / ')}"` : ''}`,
+      cek: async () => expect(langkah).toBe('3/4'),
+      fokus: p.nominal,
+    });
+    await p.tutup();
+  });
 
   test('[Negatif] AH-30 langkah 3 "Per pelabuhan" tanpa pelabuhan → "Pilih minimal satu pelabuhan"', async ({ page }) => {
     const p = new AturanHargaPage(page);

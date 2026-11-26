@@ -178,3 +178,15 @@ test.describe('Kelas Penumpang — siklus data uji', () => {
     await expect.poll(() => p.totalData()).toBe(0);
   });
 });
+
+test.describe('Aksi toolbar — hapus massal', () => {
+  test('[Positif] KK-M1 Hapus massal: 2 data QA → Pilih semua → "Hapus (2)" → Batal (data tetap) → Hapus → keduanya hilang', async ({ page }) => {
+    test.setTimeout(240_000);
+    const p = new KelasPage(page);
+    await p.goto();
+    const cari = `QA KELAS MASSAL ${acak(3)}`;
+    for (const i of [1, 2]) await p.tambah({ kode: AWALAN + acak(3), nama: `${cari} ${i}`, aktif: false });
+    const { dialog, toast } = await p.hapusMassal(cari, 2);
+    expect(toast, `dialog: ${dialog}`).toMatch(/berhasil|dihapus/i);
+  });
+});

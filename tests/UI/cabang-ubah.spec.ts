@@ -188,3 +188,15 @@ test.describe('Cabang — siklus data uji', () => {
     expect(await jumlahCabang(page)).toBe(jumlahCabangAwal);
   });
 });
+
+test.describe('Aksi toolbar — hapus massal', () => {
+  test('[Positif] CB-M1 Hapus massal: 2 data QA → Pilih semua → "Hapus (2)" → Batal (data tetap) → Hapus → keduanya hilang', async ({ page }) => {
+    test.setTimeout(240_000);
+    const p = new CabangPage(page);
+    await p.goto();
+    const cari = `QA AUTO CABANG MASSAL ${acak(3)}`;
+    for (const i of [1, 2]) await p.tambah({ kode: AWALAN + acak(3), nama: `${cari} ${i}`, perusahaan: PERUSAHAAN, pelabuhan: ['BAKALANG'], aktif: false });
+    const { dialog, toast } = await p.hapusMassal(cari, 2);
+    expect(toast, `dialog: ${dialog}`).toMatch(/berhasil|dihapus/i);
+  });
+});

@@ -1,3 +1,5 @@
+import * as fs from 'fs';
+import * as path from 'path';
 import { test, expect } from '@playwright/test';
 import { TarifDasarPage, RiwayatTarifPage } from './pages/tarif.pages';
 import { KategoriPage, KelasPage } from './pages/penumpang.pages';
@@ -58,6 +60,66 @@ test.describe('Tarif Dasar — tampilan matriks', () => {
     await t.buka(RUTE_ID);
     const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 30_000 }), t.btnUnduh.click()]);
     expect(dl.suggestedFilename()).toMatch(/\.(xlsx|csv)$/i);
+  });
+});
+
+test.describe('Tarif Dasar — aksi Unggah (Import), TANPA diajukan', () => {
+  const dir = path.join(process.cwd(), 'test-results', 'tarif-import');
+  async function bukaImport(page: import('@playwright/test').Page) {
+    const t = new TarifDasarPage(page);
+    await t.buka(RUTE_ID);
+    await t.panel.getByRole('button', { name: 'Unggah (Import)' }).click();
+    const d = page.getByRole('dialog', { name: 'Import Tarif Dasar' });
+    await expect(d).toBeVisible();
+    await expect(d.getByRole('combobox', { name: 'Rute' })).toContainText(RUTE);
+    await expect(d.getByRole('combobox', { name: 'Rute' })).toBeDisabled();
+    return { t, d };
+  }
+  async function unggah(page: import('@playwright/test').Page, d: import('@playwright/test').Locator, file: string) {
+    const [fc] = await Promise.all([page.waitForEvent('filechooser'), d.getByRole('button', { name: /Tarik file/ }).click()]);
+    expect(await fc.element().getAttribute('accept')).toBe('.xlsx');
+    await fc.setFiles(file);
+  }
+
+  test('[Negatif] TR-05 unggah file bukan .xlsx (.txt) → "File harus berformat .xlsx.", Berikutnya nonaktif', async ({ page }) => {
+    fs.mkdirSync(dir, { recursive: true });
+    const f = path.join(dir, 'bukan-template.txt');
+    fs.writeFileSync(f, 'bukan template');
+    const { d } = await bukaImport(page);
+    await unggah(page, d, f);
+    await expect(d.getByRole('alert')).toContainText('File harus berformat .xlsx.');
+    await expect(d.getByRole('button', { name: 'Berikutnya' }).last()).toBeDisabled();
+  });
+
+  test('[Negatif] TR-06 unggah .xlsx palsu (isi bukan Excel) → "Gagal memeriksa file", Berikutnya nonaktif', async ({ page }) => {
+    fs.mkdirSync(dir, { recursive: true });
+    const f = path.join(dir, 'palsu.xlsx');
+    fs.writeFileSync(f, 'bukan excel');
+    const { d } = await bukaImport(page);
+    await unggah(page, d, f);
+    await expect(d.getByRole('alert')).toContainText('Gagal memeriksa file', { timeout: 15_000 });
+    await expect(d.getByRole('button', { name: 'Berikutnya' }).last()).toBeDisabled();
+  });
+
+  test('[Edge] TR-07 unggah template hasil Unduh tanpa diubah → diperiksa: Error 0, Berubah 0, Baru 0; "File ini belum bisa diajukan"', async ({ page }) => {
+    const t = new TarifDasarPage(page);
+    await t.buka(RUTE_ID);
+    const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 30_000 }), t.btnUnduh.click()]);
+    fs.mkdirSync(dir, { recursive: true });
+    const f = path.join(dir, 'template-asli.xlsx');
+    await dl.saveAs(f);
+    await page.reload();
+    const { d } = await bukaImport(page);
+    await unggah(page, d, f);
+    await expect(d.getByText('template-asli.xlsx')).toBeVisible({ timeout: 20_000 });
+    await expect(d.getByRole('tab', { name: 'Error (0)' })).toBeVisible();
+    await expect(d.getByRole('tab', { name: 'Berubah (0)' })).toBeVisible();
+    await expect(d.getByRole('tab', { name: 'Baru (0)' })).toBeVisible();
+    await expect(d.getByRole('tab', { name: /^Semua \(\d+\)$/ })).toBeVisible();
+    await expect(d.getByRole('row').filter({ hasText: /^Pejalan kaki/ }).first()).toContainText('Tidak berubah');
+    await expect(d.getByText('File ini belum bisa diajukan.')).toBeVisible();
+    await expect(d.getByRole('button', { name: 'Berikutnya' }).last()).toBeDisabled();
+    await d.getByRole('button', { name: 'Batal' }).click();
   });
 });
 
