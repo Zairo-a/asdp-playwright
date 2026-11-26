@@ -49,6 +49,13 @@ class LaporanReporter implements Reporter {
   onEnd(_hasil: FullResult) {
     const tests = this.suite?.allTests() ?? [];
 
+    // Pengaman: `--list` (hanya mendaftar) atau run yang berhenti sebelum test dimulai
+    // tidak punya hasil apa pun → jangan menimpa laporan-terbaru dengan "semua dilewati".
+    if (!tests.some((t) => t.results.length > 0)) {
+      console.log('\nLaporan tidak ditulis: tidak ada test yang dijalankan (mis. --list).\n');
+      return;
+    }
+
     const baris: Baris[] = tests.map((t, i) => {
       const jalur = t.titlePath();
       const idx = jalur.findIndex((x) => /\.spec\.ts$/.test(x));

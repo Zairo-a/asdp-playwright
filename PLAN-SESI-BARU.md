@@ -15,7 +15,7 @@
 ## 1. Posisi saat ini (26 Nov pagi)
 - ±30 menu CMS sudah punya automation (±1.270 test). Daftar & aksi per menu: `hasil/audit-aksi.md`.
 - Baru 25–26 Nov: Pajak/Komponen Tarif/Grup Komponen (54), Promo/Voucher/Markup (16), Role & Izin (22), Pengguna (16), Konfigurasi Refund (11), Refund & Force Majeure (5), Limit Transaksi (13), Jenis Kapal (21), Kendaraan (23), Kru (24), Grup Jadwal (6), Menu Restoran (6). `jalankan-semua.bat` sudah ada.
-- ⚠️ Run tersimpan terakhir (25 Nov 15:33): **457 test dilewati semua** → kemungkinan login ulang gagal. Modul baru **belum terbukti hijau**.
+- ⚠️ Run tersimpan terakhir (25 Nov 15:33): **457 test dilewati semua** → ~~kemungkinan login ulang gagal~~ **koreksi 26 Nov: itu hasil `npx playwright test --list` yang ikut menulis laporan, login KL-02 normal.** Reporter sudah diberi pengaman (tidak menulis laporan bila tidak ada test yang dijalankan). Modul baru tetap **belum terbukti hijau** (belum pernah dijalankan dengan rekap tersimpan).
 - Belum ada automation: Penjadwalan, Penjadwalan Grup, Reservasi, Pembayaran, Halaman, Blog, Banner, FAQ, Galeri, Popup. Dashboard/Overview & menu coming-soon = N/A.
 - Git: hanya "first commit"; banyak perubahan belum di-commit.
 
@@ -30,7 +30,7 @@
 ## 3. Urutan kerja
 
 ### Tahap A — Buktikan hijau (Kam 26) ★ paling penting
-1. Cek kenapa run 25 Nov 15:33 melewati semua test (lihat `hasil/log-terbaru.txt`, login KL-02).
+1. ~~Cek kenapa run 25 Nov 15:33 melewati semua test~~ ✅ selesai 26 Nov: penyebabnya `--list`, bukan login (lihat `hasil/audit-test-case-26nov.md`).
 2. Minta izin user → jalankan modul baru satu per satu (`jalankan-<modul>.bat`), mulai dari Prioritas 1: tarif-komponen, tarif-promo, role-izin, pengguna, refund-config, refund-fm, limit-transaksi.
 3. **Triase 3 kotak** tiap test gagal: 🐞 bug aplikasi → temuan · 🔧 test rusak → perbaiki hari itu · ❓ perlu konfirmasi → daftar pertanyaan PM/dev.
 4. Sore: user klik `jalankan-semua.bat` (run malam).
@@ -67,14 +67,15 @@ Tunjukkan daftar TC tambahan ke user dulu, baru tulis kode.
 
 ## 5. Papan Angka (diperbarui tiap sore)
 ```
-TANGGAL      : 26 Nov
-Cakupan menu : ±30/46 aktif   | Prioritas 1 ada test: 13/13 | hijau: belum diverifikasi
-Test total   : ±1.270         | Lulus ?% | Flaky ?
-Temuan       : ? (Web ? · CMS ? · Mobile ?)
-Data QA sisa : draft notifikasi "QA Kampanye NTF-QA20031", versi tarif #103 (menunggu dev)
-Target besok : Tahap B
-Status       : 🟢 / 🟡 / 🔴
+TANGGAL      : 26 Nov (sore)
+Cakupan menu : ±30/46 aktif   | Prioritas 1 ada test: 13/13 | P1 hijau: 8 ✅ · 2 🟨 (Refund, FM) · 3 ⛔ (Markup, Voucher, Promo — WAF 403)
+Test total   : 1.153 (UI 858 · API 295) | Tahap A 26/11: 175/181 lulus (97%), 6 dilewati sengaja, 0 gagal | Flaky 0
+Temuan       : 15 temuan lama muncul ulang, 0 baru · 4 test lemah 🔧 (SK-12, PG-22, RF-10, VC-01)
+Data QA sisa : draft notifikasi "QA Kampanye NTF-QA20031", versi tarif #103, aturan harga QA_AH_* (menunggu dev); kapal QA FRC (PLAN.md §7)
+Target besok : perbaiki 4 test lemah → Tahap B (lihat hasil/audit-test-case-26nov.md)
+Status       : 🟢 G2 tercapai untuk modul yang dijalankan; jalankan-semua.bat belum pernah dijalankan
 ```
+Detail: `hasil/audit-test-case-26nov.md` §5.
 
 ## 6. Pertanyaan terbuka untuk PM/dev (kumpulkan, tanyakan sekaligus)
 - ETA sandbox reservasi & pembayaran (memblokir Refund, FRB, FRP, FREF).
@@ -82,3 +83,5 @@ Status       : 🟢 / 🟡 / 🔴
 - Akun checker kedua untuk Setujui/Tolak (Aturan Harga, Transfer Kuota).
 - Cara hapus draft notifikasi & versi tarif "Terjadwal" yang tertinggal.
 - Semua TC berlabel "[perlu konfirmasi]" (durasi OTP, timeout sesi, batas SMS, dll.).
+- (26 Nov) Konfigurasi Refund di dev kosong total (0 aturan) — memang belum diisi? Alur refund butuh aturan.
+- (26 Nov) Kapal QA (QAFERRY01 dkk.) ikut tampil di daftar Kendaraan sebagai "Travel / Shuttle" — memang satu tabel atau bug?
