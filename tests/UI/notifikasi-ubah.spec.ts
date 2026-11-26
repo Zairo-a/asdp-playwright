@@ -1,6 +1,7 @@
 import { test, expect, type BrowserContextOptions } from '@playwright/test';
 import { KategoriNotifPage, TemplateNotifPage, KirimNotifPage, TriggerNotifPage, bersihkanNotifQA, unik } from './pages/notifikasi.pages';
 import { cekTemuan } from './pages/kapasitas.pages';
+import { buktiTC } from './pages/bukti-tc';
 
 /**
  * MANAJEMEN NOTIFIKASI — MENGUBAH DATA (butuh ALLOW_WRITE=1) — DISETUJUI USER 24 Nov 2026
@@ -114,6 +115,7 @@ test.describe('Notifikasi — Template', () => {
     await p.bukaTambah();
     await p.isi({ kategori: NAMA_KAT, kode: TPL, nama: NAMA_TPL, judul: 'QA Judul', isi: 'Halo {nama}' });
     await expect(p.pratinjau).toContainText('Halo Budi');
+    await buktiTC(page, 'TC-FNM-01-01');
     expect(await p.simpan()).toMatch(/berhasil disimpan/i);
     tplDibuat = true;
     await p.goto({ search: TPL });
@@ -122,6 +124,7 @@ test.describe('Notifikasi — Template', () => {
     await expect(r.first()).toContainText(NAMA_KAT);
     await expect(r.first()).toContainText('Push');
     await expect(r.first()).toContainText('Aktif');
+    await buktiTC(page, 'TC-FNM-01-01');
   });
 
   test('[Dampak] NT-36 kolom "Template" di Kategori QA jadi 1', async ({ page }) => {

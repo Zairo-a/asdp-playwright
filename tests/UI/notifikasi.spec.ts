@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { KategoriNotifPage, TemplateNotifPage, KirimNotifPage, TriggerNotifPage } from './pages/notifikasi.pages';
 import { cekTemuan } from './pages/kapasitas.pages';
+import { buktiTC } from './pages/bukti-tc';
 
 /**
  * MANAJEMEN NOTIFIKASI — READ-ONLY (Kategori, Template, Kirim Notifikasi, Trigger Otomatis)
@@ -122,6 +123,7 @@ test.describe('Notifikasi — validasi form Template', () => {
     await p.klikSimpan();
     await expect.poll(() => p.pesan()).toContain('Placeholder tidak dikenal: {salah}');
     await expect(p.form).toBeVisible();
+    await buktiTC(page, 'TC-FNM-01-02');
     await p.batalForm('Batal');
   });
 
@@ -142,6 +144,32 @@ test.describe('Notifikasi — validasi form Template', () => {
     await p.goto();
     await p.bukaTambah();
     expect(await p.opsi(p.kanal)).toEqual(['Push', 'In-App', 'Email', 'SMS', 'WhatsApp', 'Pop-up', 'Carousel']);
+    await p.batalForm('Batal');
+  });
+
+  test('[Edge] NT-15 kanal SMS + Isi 161 karakter → ada peringatan batas 160 / dipecah (form TIDAK disimpan: Kode dikosongkan)', async ({ page }) => {
+    const p = new TemplateNotifPage(page);
+    await p.goto();
+    await p.bukaTambah();
+    await p.pilihOpsi(p.kanal, 'SMS');
+    // Kode sengaja KOSONG → Simpan pasti ditolak (tidak ada data tersimpan), tapi semua pesan validasi ikut tampil
+    // Kanal SMS tidak punya kolom Judul (sejak 26/11) → hanya Nama & Isi
+    await p.isi({ nama: 'QA tidak disimpan', isi: 'A'.repeat(161) });
+    await p.klikSimpan();
+    await expect.poll(() => p.pesan()).toContain('Huruf besar, angka, atau tanda hubung (min. 3)');
+    const teksForm = async () => (await p.form.innerText()).replace(/A{20,}/g, '…').replace(/\s+/g, ' ');
+    const POLA = /160|segmen|dipecah|terlalu panjang/i;
+    await cekTemuan(page, {
+      id: 'NT-T05',
+      judul: 'Template SMS melebihi 160 karakter tidak diberi peringatan / info pemecahan pesan',
+      langkah: ['CMS → Notifikasi → Template → Tambah', 'Kanal = SMS', 'Isi = 161 karakter', 'Klik Simpan'],
+      ekspektasi: 'Ada peringatan batas 160 karakter SMS atau info pesan akan dipecah (TC-FNM-01-03)',
+      aktual: async () => `Tidak ada peringatan panjang SMS. Pesan di form: ${JSON.stringify(await p.pesan())}`,
+      cek: async () => expect(await teksForm()).toMatch(POLA),
+      fokus: p.isiPesan,
+    });
+    await buktiTC(page, 'TC-FNM-01-03');
+    await expect(p.form).toBeVisible();
     await p.batalForm('Batal');
   });
 

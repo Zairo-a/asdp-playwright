@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { SkptPage, TransferPage, tglPendek } from './pages/kuota.pages';
 import { hariDepan } from './pages/aturan-harga.pages';
 import { cekTemuan } from './pages/kapasitas.pages';
+import { buktiTC } from './pages/bukti-tc';
 
 /**
  * FCAP — KUOTA SKPT — MENGUBAH DATA (butuh ALLOW_WRITE=1) — DISETUJUI USER 24 Nov 2026
@@ -68,6 +69,7 @@ test.describe('Kuota SKPT — siklus data uji', () => {
     await expect(r).toContainText('Auto');
     await expect(r).toContainText('10%');
     await expect(r).toContainText('Aktif');
+    await buktiTC(page, 'TC-FKM-04-01');
   });
 
   test('[Dampak] SK-31 form Ajukan Transfer (H+20, LMB-PGA-1015) → kelompok SKPT punya sisa kursi (bukan "–")', async ({ page }) => {
@@ -101,6 +103,7 @@ test.describe('Kuota SKPT — siklus data uji', () => {
     if (masih) await p.tutup();
     await p.goto();
     const n = await p.baris(JADWAL, PERIODE, 'Sangat Rendah').count();
+    await buktiTC(page, 'TC-FKM-07-03');
     await cekTemuan(page, {
       id: 'SK-T04',
       judul: 'Kuota SKPT ganda (rute, jadwal, periode & prioritas sama) bisa disimpan [perlu konfirmasi]',

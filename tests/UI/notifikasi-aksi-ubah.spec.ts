@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { KategoriNotifPage, TemplateNotifPage, KirimNotifPage, TriggerNotifPage, bersihkanNotifQA, barisNotif, unik } from './pages/notifikasi.pages';
 import { cekTemuan } from './pages/kapasitas.pages';
+import { buktiTC } from './pages/bukti-tc';
 import { bacaTeksFile } from './pages/baca-file';
 import { FERIZY } from './pages/ferizy.pages';
 
@@ -204,6 +205,7 @@ test.describe('Aksi — Template', () => {
     await expect(dlg).toContainText(JUDUL);
     await expect(dlg).toContainText(`Halo Budi, uji QA ${U}`);
     await expect(dlg).not.toContainText('{nama}');
+    await buktiTC(page, 'TC-FNM-01-01');
     await dlg.getByRole('button', { name: 'Tutup' }).click();
     await expect(dlg).toBeHidden();
   });
@@ -532,6 +534,7 @@ test.describe('Aksi — Kirim Notifikasi (penerima: akun uji web saja)', () => {
     expect(await status()).toBe('Terjadwal');
     await p.goto();
     await expect(p.barisTeks(K_JADWAL)).toContainText('Terjadwal');
+    await buktiTC(page, 'TC-FNM-04-01');
     expect(await p.menuBaris(K_JADWAL)).toEqual(['Ubah', 'Jeda', 'Lihat log', 'Duplikat', 'Batalkan']);
     await page.keyboard.press('Escape');
 
@@ -546,6 +549,7 @@ test.describe('Aksi — Kirim Notifikasi (penerima: akun uji web saja)', () => {
       await expect.poll(status, { timeout: 15_000 }).toBe(hasil);
       await p.goto();
       await expect(p.barisTeks(K_JADWAL)).toContainText(hasil);
+      await buktiTC(page, 'TC-FNM-04-02'); // _1 = Dijeda, _2 = Terjadwal lagi setelah Lanjutkan
     }
     await p.goto();
     await p.menuBaris(K_JADWAL);
@@ -606,6 +610,7 @@ test.describe('Aksi — Kirim Notifikasi (penerima: akun uji web saja)', () => {
     await main.getByRole('button', { name: 'Muat ulang' }).click().catch(() => {});
     await page.waitForTimeout(2_000);
     const log = (await main.locator('tbody tr').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ')).join(' | ');
+    await buktiTC(page, 'TC-FNM-AL-02-01');
     await cekTemuan(page, {
       id: 'NA-T07',
       judul: 'Kirim Notifikasi "Kirim sekarang" tertahan di status "Berjalan" — 0 terkirim, log kosong',
@@ -714,6 +719,8 @@ test.describe('Aksi — Kirim Notifikasi lanjutan (Ubah, Berulang, Relatif, Bata
       expect(x.recipients).toBe(1);
       console.log(`[INFO] NA-37 jadwal: ${x.schedule} · next_run_at ${x.next_run_at}`);
       await p.goto();
+      await expect(p.barisTeks(nama)).toContainText('Terjadwal');
+      await buktiTC(page, 'TC-FNM-04-01');
       expect(await p.menuBaris(nama)).toEqual(['Ubah', 'Jeda', 'Lihat log', 'Duplikat', 'Batalkan']);
       await p.menu.getByRole('menuitem', { name: 'Batalkan', exact: true }).click();
       await page.getByRole('alertdialog').getByRole('button', { name: 'Batalkan pengiriman' }).click();
@@ -785,10 +792,12 @@ test.describe('Aksi — Kirim Notifikasi lanjutan (Ubah, Berulang, Relatif, Bata
       expect(await langkah(p), `batas ${v}`).toBe('3/4');
       await expect.poll(() => p.pesan(), { message: `batas ${v}` }).toContain('Isi 1–10');
     }
+    await buktiTC(page, 'TC-FNM-04-03'); // batas 11 ditolak "Isi 1–10"
     await b.fill('10');
     await p.berikutnya();
     expect(await langkah(p)).toBe('4/4');
     await expect(p.form).toContainText('maks. 10 notifikasi per pengguna per hari');
+    await buktiTC(page, 'TC-FNM-04-03'); // _2 = Ringkasan "maks. 10 per pengguna per hari"
     await p.batalForm('Close');
     expect(await kamp(page, nama), 'tidak disimpan').toBeUndefined();
   });

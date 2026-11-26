@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { TransferPage, STATUS_TRF, barisTransferAPI } from './pages/kuota.pages';
 import { hariDepan } from './pages/aturan-harga.pages';
 import { cekTemuan } from './pages/kapasitas.pages';
+import { buktiTC } from './pages/bukti-tc';
 
 /**
  * FKM — TRANSFER KUOTA ANTAR CHANNEL (/capacity-transfers) — READ-ONLY
@@ -130,6 +131,7 @@ test.describe('Transfer Kuota — form Ajukan (TANPA mengajukan)', () => {
     const st = t.form.getByRole('status');
     await expect(st).toContainText('Kebijakan tidak terpenuhi', { timeout: 15_000 });
     await expect(st).toContainText(/Sisa Retail tidak mencukupi: diminta 9\.999/);
+    await buktiTC(page, 'TC-FKM-08-02');
     await t.jumlah.fill('1');
     await t.btnPeriksa.click();
     await expect(st).toContainText('Kebijakan terpenuhi', { timeout: 15_000 });

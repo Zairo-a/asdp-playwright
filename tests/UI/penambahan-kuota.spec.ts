@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { cekTemuan } from './pages/kapasitas.pages';
+import { buktiTC } from './pages/bukti-tc';
 
 /**
  * FCAP — PENAMBAHAN KUOTA (/capacity-quota-increase) — READ-ONLY
@@ -29,6 +30,8 @@ test.describe('Penambahan Kuota', () => {
     const j: any = await r.json().catch(() => null);
     const rows: any[] = j?.result?.rows ?? j?.result?.content?.[0]?.rows ?? [];
     const tanpaFisik = rows.filter((x) => x && x.physical_at_request == null).length;
+    await buktiTC(page, 'TC-FKM-05-01'); // bukti kondisi halaman (Blocked)
+    await buktiTC(page, 'TC-FCAP-07-01');
     await cekTemuan(page, {
       id: 'KQ-T01',
       judul: 'Halaman Penambahan Kuota crash "This page couldn’t load" (physical_at_request undefined)',

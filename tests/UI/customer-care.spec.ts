@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { MasterDataPage } from './pages/master-data.pages';
 import { FERIZY, bukaWeb } from './pages/ferizy.pages';
 import { cekTemuan } from './pages/kapasitas.pages';
+import { buktiTC } from './pages/bukti-tc';
 import { bacaTeksFile } from './pages/baca-file';
 
 /**
@@ -40,6 +41,7 @@ test.describe('Customer Care — Hapus Akun & Data Pribadi (CMS)', () => {
     const n = await rows.count();
     test.skip(n === 0, 'Belum ada permintaan Selesai');
     for (const r of await rows.all()) expect((await r.locator('td').nth(2).innerText()).trim()).toMatch(/^Pelanggan #[0-9a-f]+$/);
+    await buktiTC(page, 'TC-FCC-09-01'); // sisi CMS: permintaan hapus akun Selesai, nama di-anonymize
   });
 
   test('[Positif] CC-03 cari no. permintaan → 1 baris; [Negatif] kata acak → tidak ada baris', async ({ page }) => {
@@ -77,6 +79,7 @@ test.describe('Customer Care — Hapus Akun & Data Pribadi (CMS)', () => {
     await expect(main.getByRole('heading', { name: no, level: 1 })).toBeVisible({ timeout: 30_000 });
     for (const h of ['Data yang di-anonymize', 'Permintaan', 'Jejak audit', 'Log per entitas']) await expect(main.getByRole('heading', { name: h })).toBeVisible();
     await expect(main.getByRole('link', { name: /Kebijakan Retensi PDP/ })).toHaveAttribute('href', /\/retention-policies/);
+    await buktiTC(page, 'TC-FCC-09-01'); // detail permintaan: data di-anonymize & jejak audit
   });
 
   test('[Negatif] CC-06 detail no. permintaan yang tidak ada → "Permintaan tidak ditemukan" + link Kembali', async ({ page }) => {
@@ -187,7 +190,10 @@ test.describe('Customer Care — Kebijakan Retensi PDP (CMS)', () => {
     const p = new MasterDataPage(page, '/retention-policies', 'Kebijakan Retensi PDP');
     await p.goto();
     await p.cariData('Booking');
-    expect((await p.rows.locator('td:nth-child(2)').allInnerTexts()).map((x) => x.trim())).toEqual(['Booking & tiket']);
+    // tunggu tabel selesai difilter (sebelumnya kadang terbaca sebelum pencarian diterapkan)
+    await expect
+      .poll(async () => (await p.rows.locator('td:nth-child(2)').allInnerTexts()).map((x) => x.trim()), { timeout: 15_000 })
+      .toEqual(['Booking & tiket']);
   });
 
   test('[Negatif] CC-13 Tambah → Simpan kosong: "Pilih entitas data" & "Pilih minimal satu data pribadi"; Aksi terkunci sebelum entitas dipilih', async ({ page }) => {

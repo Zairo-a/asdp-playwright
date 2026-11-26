@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { TransferPage, barisTransferAPI } from './pages/kuota.pages';
 import { hariDepan } from './pages/aturan-harga.pages';
 import { cekTemuan } from './pages/kapasitas.pages';
+import { buktiTC } from './pages/bukti-tc';
 
 /**
  * FKM — TRANSFER KUOTA — MENGUBAH DATA (butuh ALLOW_WRITE=1) — DISETUJUI USER 24 Nov 2026
@@ -96,6 +97,7 @@ test.describe('Transfer Kuota — ajukan lalu batalkan', () => {
     await expect(audit).toContainText('Diajukan');
     await expect(main.getByRole('heading', { name: 'Alur approval' })).toBeVisible();
     await expect(page.getByRole('button', { name: /^Batalkan( pengajuan)?$/i })).toBeVisible();
+    await buktiTC(page, 'TC-FKM-08-01'); // bagian pengajuan saja; approval butuh akun lain (tetap Blocked)
   });
 
   test('[Dampak] TF-32 sebelum disetujui, sisa bebas Retail REGULER di keberangkatan itu TIDAK berubah', async ({ page }) => {
