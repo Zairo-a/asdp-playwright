@@ -88,14 +88,15 @@ test.describe('Markup — tampilan & form', () => {
 });
 
 test.describe('Voucher — tampilan & form', () => {
-  test('[Positif] VC-01 tab List Voucher & Campaign: kolom; campaign "VOUCHER NEW USER WL" menu Edit/Duplicate/Aktifkan/Hapus', async ({ page }) => {
+  test('[Positif] VC-01 tab List Voucher & Campaign: kolom; baris campaign pertama punya menu Edit/Duplicate/Hapus', async ({ page }) => {
     await buka(page, '/voucher');
     const h = (await main(page).locator('thead th').allInnerTexts()).map((x) => x.trim()).filter((x) => x && x !== 'Aksi');
     expect(h).toEqual(expect.arrayContaining(['Kode', 'Periode Keberangkatan', 'Periode Aktif', 'Tipe', 'Nilai Voucher', 'Maks Diskon', 'Kuota', 'Status', 'Aktivasi']));
     await main(page).getByRole('tab', { name: 'Campaign' }).click();
-    await expect(main(page).locator('tbody tr').first()).toBeVisible({ timeout: 15_000 });
-    const r = main(page).locator('tbody tr').filter({ hasText: 'VOUCHER NEW USER WL' });
-    test.skip(!(await r.count()), 'campaign contoh tidak ada');
+    // Perbaikan 26 Nov: dulu bergantung pada campaign contoh "VOUCHER NEW USER WL" (sudah dihapus di dev) → selalu dilewati.
+    const r = main(page).locator('tbody tr').filter({ has: page.getByRole('button', { name: 'Buka menu' }) }).first();
+    const ada = await r.waitFor({ state: 'visible', timeout: 15_000 }).then(() => true, () => false);
+    test.skip(!ada, 'Blocked data: belum ada campaign voucher (simpan voucher diblokir 403, VC-T02)');
     await r.getByRole('button', { name: 'Buka menu' }).click();
     const m = (await page.getByRole('menu').getByRole('menuitem').allInnerTexts()).map((x) => x.trim());
     await page.keyboard.press('Escape');

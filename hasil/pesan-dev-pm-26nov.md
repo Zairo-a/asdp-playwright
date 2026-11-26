@@ -24,7 +24,7 @@ Halo Mas/Mbak, berikut hal-hal yang **menghambat automation CMS** dan butuh bant
 
 ## D. Pertanyaan untuk PM (ekspektasi belum pasti — tolong konfirmasi perilaku yang benar)
 1. Aturan Harga cakupan **"Per rute" tanpa memilih rute** → apakah memang berarti semua rute? (AH-T03)
-2. **Kuota SKPT 0%** boleh disimpan? Kuota SKPT **ganda** (rute, jadwal, periode & prioritas sama) boleh? (SK-T01)
+2. Kuota SKPT **ganda** (rute, jadwal, periode & prioritas sama) boleh? (SK-T04) — *koreksi 26 Nov sore: pertanyaan "Kuota SKPT 0%" (SK-T01) dicabut; setelah diuji ulang dengan form lengkap, 0% memang ditolak.*
 3. **Kendaraan "Sembunyikan"**: apakah harus hilang dari daftar biasa? (KD-T02) — catatan: di Pengguna & Kru, Sembunyikan bahkan tidak mengubah status (PG-T01/KR-T03).
 4. **Kode kendaraan** boleh diubah setelah dibuat? (KD-T03)
 5. Notifikasi jadwal **"Relatif keberangkatan" dengan penerima daftar CSV saja** (tanpa rute) — kapan dikirim? (NA-T08)

@@ -168,16 +168,49 @@ test.describe('Pengguna — aksi (akun QA GUEST, dihapus lagi)', () => {
     await expect(p.barisTeks(USER)).toContainText('081200000066');
   });
 
-  test('[Positif] PG-22 Duplikasi → form terisi; simpan dengan NRP & username baru → 2 akun QA', async ({ page }) => {
+  test('[Positif] PG-22 Duplikasi → data non-unik tersalin (Alamat, Role GUEST, Outlet ADONARA), NRP/username kosong; simpan baru → 2 akun QA', async ({ page }) => {
     test.skip(!ok, 'PG-20 gagal');
     const p = hal(page);
+    const f = p.form;
     await p.goto({ search: USER });
     await p.menuBaris(USER);
     await p.menu.getByRole('menuitem', { name: 'Duplikasi' }).click();
-    await expect(p.form).toBeVisible();
-    const awal = { nrp: await p.form.getByRole('textbox', { name: 'Nomor Registrasi (NRP)' }).inputValue(), nama: await p.form.getByRole('textbox', { name: 'Nama', exact: true }).inputValue() };
-    console.log(`[INFO] PG-22 duplikasi terisi: ${JSON.stringify(awal)}`);
-    await isi(p, { nrp: NRP2, nama: `${NAMA} Z`, user: USER2 });
+    await expect(f).toBeVisible();
+    // Perbaikan 26 Nov: dulu hanya dicetak (NRP & Nama kosong) tanpa dicek → test lulus tanpa menguji "form terisi".
+    const alamat = await f.getByRole('textbox', { name: 'Alamat' }).inputValue();
+    await f.getByRole('textbox', { name: 'Nomor Registrasi (NRP)' }).fill(NRP2);
+    await f.getByRole('textbox', { name: 'Nama', exact: true }).fill(`${NAMA} Z`);
+    await f.getByRole('button', { name: 'Lanjut' }).click();
+    await expect(f.getByText('2/2', { exact: true })).toBeVisible();
+    const salin = {
+      alamat,
+      role: (await f.getByRole('combobox', { name: 'Role' }).innerText()).trim(),
+      outlet: (await f.getByRole('combobox', { name: 'Outlet' }).innerText()).trim(),
+      username: await f.getByRole('textbox', { name: 'Username' }).inputValue(),
+    };
+    console.log(`[INFO] PG-22 hasil duplikasi: ${JSON.stringify(salin)}`);
+    expect(salin.username, 'username harus unik → tidak boleh ikut tersalin').not.toBe(USER);
+    await cekTemuan(page, {
+      id: 'PG-T02',
+      judul: 'Duplikasi pengguna tidak menyalin data yang boleh sama (Alamat / Role / Outlet) [perlu konfirmasi]',
+      langkah: [`Pengguna → ${USER} → Duplikasi`, 'Lihat Alamat (langkah 1), lalu Role & Outlet (langkah 2)'],
+      ekspektasi: 'Alamat "Jl. QA Automation", Role GUEST, Outlet ADONARA terisi dari data asal',
+      aktual: `Alamat "${salin.alamat}", Role "${salin.role}", Outlet "${salin.outlet}"`,
+      cek: async () => {
+        expect(salin.alamat).toBe('Jl. QA Automation');
+        expect(salin.role).toMatch(/GUEST/);
+        expect(salin.outlet).toMatch(/ADONARA/);
+      },
+    });
+    // lanjut isi langkah 2 (sama seperti isi(), tanpa kembali ke langkah 1)
+    await f.getByRole('textbox', { name: 'Username' }).fill(USER2);
+    await f.getByRole('textbox', { name: 'Email' }).fill(`${USER2}@example.invalid`);
+    await f.getByRole('textbox', { name: 'Password', exact: true }).fill(PASS);
+    await f.getByRole('textbox', { name: 'Konfirmasi Password' }).fill(PASS);
+    await p.pilihOpsi(f.getByRole('combobox', { name: 'Role' }), /^GUEST$/);
+    await p.pilihOpsi(f.getByRole('combobox', { name: 'Outlet' }), 'ADONARA');
+    const st = f.getByRole('switch', { name: 'Status' });
+    if ((await st.getAttribute('aria-checked')) === 'true') await st.click(); // akun QA dibuat NONAKTIF
     expect(await p.simpan()).toMatch(/berhasil/i);
     await p.goto({ search: 'qausr' });
     expect((await usersAPI(page.request, 'qausr')).filter(qaUser)).toHaveLength(2);

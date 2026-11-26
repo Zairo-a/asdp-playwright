@@ -87,25 +87,8 @@ test.describe('Kuota SKPT — validasi form', () => {
     await p.tutup();
   });
 
-  test('[Negatif] SK-12 Penumpang 0% → seharusnya ditolak (kuota SKPT 0 tidak berarti)', async ({ page }) => {
-    const p = new SkptPage(page);
-    await p.goto();
-    await p.bukaTambah();
-    await p.nilaiPenumpang.fill('0');
-    await p.klikSimpan();
-    const pesan = await p.pesan();
-    const ditolak = pesan.some((x) => /nilai|lebih dari 0|minimal/i.test(x) && !/rute|Tanggal/.test(x));
-    await cekTemuan(page, {
-      id: 'SK-T01',
-      judul: 'Kuota SKPT penumpang 0% tidak ditolak di form [perlu konfirmasi]',
-      langkah: ['Kuota SKPT → Tambah', 'Kuota Penumpang Global = 0 %', 'Simpan'],
-      ekspektasi: 'Nilai 0 ditolak (harus lebih dari 0)',
-      aktual: `Pesan form: ${pesan.join(' / ')}`,
-      cek: async () => expect(ditolak).toBe(true),
-      fokus: p.nilaiPenumpang,
-    });
-    await p.tutup();
-  });
+  // SK-12 (Penumpang 0%) dipindah ke skpt-ubah.spec.ts (26 Nov): agar validasi 0% benar-benar teruji, rute & tanggal
+  // harus diisi — kalau 0% ternyata diterima, aturan TERSIMPAN, jadi butuh spec yang punya pembersihan data.
 
   test('[Positif] SK-13 Cakupan Spesifik → muncul isian per kategori penumpang (sesuai master) & "Isi nilai minimal satu kategori"', async ({ page }) => {
     const p = new SkptPage(page);

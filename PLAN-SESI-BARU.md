@@ -70,9 +70,9 @@ Tunjukkan daftar TC tambahan ke user dulu, baru tulis kode.
 TANGGAL      : 26 Nov (sore)
 Cakupan menu : ±30/46 aktif   | Prioritas 1 ada test: 13/13 | P1 hijau: 8 ✅ · 2 🟨 (Refund, FM) · 3 ⛔ (Markup, Voucher, Promo — WAF 403)
 Test total   : 1.153 (UI 858 · API 295) | Tahap A 26/11: 175/181 lulus (97%), 6 dilewati sengaja, 0 gagal | Flaky 0
-Temuan       : 15 temuan lama muncul ulang, 0 baru · 4 test lemah 🔧 (SK-12, PG-22, RF-10, VC-01)
+Temuan       : 15 temuan lama muncul ulang, 0 baru · 4 test lemah 🔧 sudah diperbaiki (SK-T01 ternyata false positive → dicabut)
 Data QA sisa : draft notifikasi "QA Kampanye NTF-QA20031", versi tarif #103, aturan harga QA_AH_* (menunggu dev); kapal QA FRC (PLAN.md §7)
-Target besok : perbaiki 4 test lemah → Tahap B (lihat hasil/audit-test-case-26nov.md)
+Target besok : Tahap B (lihat hasil/audit-test-case-26nov.md); usul cek ulang TC [Negatif] lain yang hanya mengisi 1 kolom
 Status       : 🟢 G2 tercapai untuk modul yang dijalankan; jalankan-semua.bat belum pernah dijalankan
 ```
 Detail: `hasil/audit-test-case-26nov.md` §5.

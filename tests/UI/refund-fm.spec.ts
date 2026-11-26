@@ -46,16 +46,21 @@ test.describe('Refund — tampilan & validasi', () => {
     const jadwal = d.getByRole('combobox', { name: 'Jadwal keberangkatan' });
     await expect.poll(async () => (await jadwal.isEnabled()) || /tidak ada/i.test(await jadwal.innerText()), { timeout: 15_000 }).toBe(true);
     console.log(`[INFO] RF-10 jadwal setelah rute: ${(await jadwal.isEnabled()) ? 'bisa dipilih' : await jadwal.innerText()}`);
+    // Perbaikan 26 Nov: dulu jadwal tidak pernah dipilih → kolom kode booking tetap terkunci dan bagian
+    // "kode booking tidak ada → tidak ditemukan" tidak pernah dijalankan, tapi test tetap lulus.
+    test.skip(!(await jadwal.isEnabled()), `Blocked data: tidak ada jadwal LMB-PGA untuk refund ("${await jadwal.innerText()}")`);
+    await jadwal.click();
+    await page.getByRole('option').first().click();
     const kb = d.getByRole('combobox', { name: 'Kode booking / No. tiket' });
-    let pesan = '(kode booking masih terkunci sebelum jadwal dipilih)';
-    if (await kb.isEnabled()) {
-      await kb.click();
-      await page.keyboard.type('QAZZ000000');
-      await d.getByRole('button', { name: 'Cari' }).click().catch(() => {});
-      await page.waitForTimeout(2_000);
-      pesan = (await d.innerText()).replace(/\s+/g, ' ').match(/(tidak ditemukan|tidak ada|belum ada)[^.]*/i)?.[0] ?? '(tanpa pesan)';
-    }
-    console.log(`[INFO] RF-10 kode booking tidak ada: ${pesan}`);
+    await expect(kb, 'kode booking harus bisa diisi setelah rute & jadwal dipilih').toBeEnabled({ timeout: 15_000 });
+    await kb.click();
+    await page.keyboard.type('QAZZ000000');
+    await d.getByRole('button', { name: 'Cari' }).click().catch(() => {});
+    // Hanya di dialog / daftar pilihan kode booking — JANGAN tabel halaman di belakang ("Belum ada pengajuan yang cocok.")
+    const pola = /tidak ditemukan|tidak ada|belum ada|no results/i;
+    const cocok = d.getByText(pola).or(page.getByRole('listbox').getByText(pola)).or(page.locator('[cmdk-empty]')).first();
+    await expect(cocok, 'kode booking yang tidak ada harus memberi pesan "tidak ditemukan"').toBeVisible({ timeout: 15_000 });
+    console.log(`[INFO] RF-10 kode booking tidak ada: ${(await cocok.innerText()).replace(/\s+/g, ' ').trim()}`);
     await expect(d.getByRole('button', { name: 'Berikutnya' })).toBeDisabled();
     await d.getByRole('button', { name: 'Batal' }).click();
     const y = page.getByRole('button', { name: /^Ya, (Batalkan|tutup)$/i });

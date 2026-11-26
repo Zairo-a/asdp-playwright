@@ -51,6 +51,34 @@ test.afterAll(async ({ browser }) => {
 });
 
 test.describe('Kuota SKPT — siklus data uji', () => {
+  test('[Negatif] SK-12 form LENGKAP (rute, jadwal, tanggal) dengan Penumpang 0% → seharusnya ditolak; kalau tersimpan langsung dihapus', async ({ page }) => {
+    // Dipindah dari skpt.spec.ts (26 Nov): versi lama tidak mengisi rute & tanggal, jadi yang muncul hanya pesan
+    // "Pilih minimal satu rute / Tanggal wajib" dan validasi 0% tidak pernah benar-benar diuji.
+    const p = new SkptPage(page);
+    await p.goto();
+    const awal = await p.totalData();
+    await p.bukaTambah();
+    await p.isi({ rute: RUTE, jadwal: new RegExp(JADWAL), prioritas: 'Sangat Rendah', mulai: MULAI, akhir: AKHIR, penumpang: '0' });
+    await p.klikSimpan();
+    const t = await p.teksToast();
+    const pesan = await p.pesan();
+    const masih = await p.form.isVisible();
+    if (masih) await p.tutup();
+    await p.goto();
+    const tersimpan = (await p.totalData()) > awal || /ditambahkan|berhasil/i.test(t);
+    if (tersimpan) await hapusQA(page); // jangan tinggalkan aturan 0% di dev
+    await cekTemuan(page, {
+      id: 'SK-T01',
+      judul: 'Kuota SKPT penumpang 0% tidak ditolak — aturan tersimpan [perlu konfirmasi]',
+      langkah: ['Kuota SKPT → Tambah', `Rute LMB-PGA, jadwal ${JADWAL}, prioritas Sangat Rendah, H+20 s.d. H+21`, 'Kuota Penumpang Global = 0 % → Simpan'],
+      ekspektasi: 'Nilai 0 ditolak (harus lebih dari 0), aturan tidak tersimpan',
+      aktual: tersimpan ? `Tersimpan (toast "${t}") — lalu dihapus oleh test` : `Tidak tersimpan; pesan form: ${pesan.join(' / ') || '(tidak ada)'}`,
+      cek: async () => expect(tersimpan).toBe(false),
+    });
+    await p.goto();
+    expect(await p.totalData(), 'tidak boleh ada sisa aturan QA dari SK-12').toBe(awal);
+  });
+
   test('[Positif] SK-30 tambah SKPT QA (LMB-PGA, H+20–H+21, Penumpang 10 %) → muncul di daftar: Auto, Aktif', async ({ page }) => {
     const p = new SkptPage(page);
     await p.goto();

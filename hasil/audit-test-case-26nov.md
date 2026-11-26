@@ -97,7 +97,13 @@ Tiap run: login ulang KL-02 → modul → rekap & laporan tersimpan di `hasil/re
 
 **Koreksi angka §1:** semua 14 modul "belum terbukti hijau" kini punya bukti run 26 Nov. Prioritas 1: 8 ✅ · 2 🟨 (Refund, Force Majeure) · 3 ⛔ (Markup, Voucher, Promo).
 
-**Test lemah 🔧 (lulus tanpa benar-benar menguji judulnya) — belum diperbaiki:**
+**Test lemah 🔧 — ✅ DIPERBAIKI 26 Nov 14:29** (run ulang 57/57 + RF-10 1/1 lulus, data QA bersih):
+- SK-12 → dipindah ke `skpt-ubah.spec.ts`, form diisi lengkap: **0% ditolak, tidak tersimpan → temuan SK-T01 ternyata false positive, dicabut** (juga dari pertanyaan PM D2 bagian 0%).
+- PG-22 → Alamat, Role GUEST, Outlet ADONARA terbukti tersalin; username kosong.
+- RF-10 → jadwal dipilih, kode palsu memberi pesan "Kode booking atau nomor tiket tidak ditemukan pada jadwal terpilih". (Percobaan pertama lulus palsu karena mencocokkan teks tabel di belakang dialog — sudah dipersempit ke dialog.)
+- VC-01 → memakai campaign mana saja yang ada; tidak lagi dilewati.
+
+Rincian masalah awal:
 - SK-12 — rute & tanggal tidak diisi, validasi 0% tidak pernah teruji.
 - PG-22 — "form terisi" tidak dicek (NRP & Nama kosong, test tetap lulus).
 - RF-10 — "kode booking tidak ditemukan" tidak dijalankan (kolom masih terkunci).
