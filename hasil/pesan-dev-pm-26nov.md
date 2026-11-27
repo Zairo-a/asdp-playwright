@@ -12,6 +12,11 @@ Halo Mas/Mbak, berikut hal-hal yang **menghambat automation CMS** dan butuh bant
 | 5 | **Grup Jadwal**: pilihan "Jadwal pergi" selalu "Jadwal tidak tersedia". | Grup tidak bisa dibuat | GJ-T01 |
 | 6 | **Menu Restoran**: pilihan "Nama Restoran" kosong (tidak ada master restoran). | Menu tidak bisa dibuat | MR-T01 |
 
+**Tambahan 27 Nov**
+- **Baru — Ubah Jadwal:** kode jadwal bisa dikosongkan lalu form lanjut ke langkah 2/5 tanpa pesan "wajib diisi" (form Tambah menolak). (RJ-T27)
+- **Sudah beres, terima kasih:** Template Alokasi Rute versi baru (per rute, isian %) — temuan TA-T01 (memuat keberangkatan hari ini) & TA-T02 (bukan %) tidak muncul lagi. Sisa kecil: pilihan rute hilang setelah reload (TA-T03).
+- **Pertanyaan:** sel tarif "Dewasa · QA VIP · RoPax Express · OFFLINE" rute LMB-PGA bernilai **Rp 0** (bukan kosong) — memang disengaja?
+
 ## B. Mohon dihapus Dev (data uji QA yang tidak bisa dihapus dari CMS)
 - **3 aturan harga berstatus Menunggu:** `QA_AH_X1`, `QA_AH_14620`, `QA_AH_12648` (diskon 1%, LMB-PGA, berlaku 24–25 Jan 2027). **Jangan disetujui.** Akun automation tidak bisa menolaknya (maker-checker).
 - **Versi tarif #103** (import QA, LMB-PGA, Lansia · BISNIS · Water Taxi · ONLINE: kosong → Rp 12.345) — tidak bisa dibatalkan dari CMS (TR-T10). Hapus sebelum diterapkan, atau rollback setelah diterapkan.

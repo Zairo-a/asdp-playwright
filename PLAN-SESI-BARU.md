@@ -67,6 +67,16 @@ Tunjukkan daftar TC tambahan ke user dulu, baru tulis kode.
 
 ## 5. Papan Angka (diperbarui tiap sore)
 ```
+TANGGAL      : 27 Nov (pagi) — hasil jalankan-semua.bat 26 Nov malam + triase
+Run penuh    : 753 lulus · 24 gagal · 81 dilewati (3 kelompok, 19.50 / 21.01 / 21.40)
+Triase 24    : 13 lulus saat diulang (server lambat setelah run panjang) · 10 🔧 Template Alokasi didesain ulang
+               (per rute, isian %, "berlaku langsung ke keberangkatan non-override") → test ditulis ulang TA-01..08, TA-10/11, TA-T03;
+               KA-X01/02 dipindah ke TA-11/TA-06 · RJ-51 → 🐞 temuan baru RJ-T27 (kode jadwal boleh kosong di Ubah Jadwal)
+               · TR-03 🔧 sel bernilai Rp 0 kini dihitung terisi (sel "Dewasa · QA VIP · RoPax Express · OFFLINE" = 0 ❓ asal-usul)
+               · RJ-67 🔧 klik "Buka menu" diberi ulang otomatis
+Setelah fix  : Template 11/11 lulus, rute-ubah lulus, TR-03 lulus; template LMB-PGA kembali = awal (dicek API); data QA bersih
+Temuan lama TA-T01/TA-T02 hilang (desain baru) → kabari dev sudah beres
+
 TANGGAL      : 26 Nov (sore)
 Cakupan menu : ±30/46 aktif   | Prioritas 1 ada test: 13/13 | P1 hijau: 8 ✅ · 2 🟨 (Refund, FM) · 3 ⛔ (Markup, Voucher, Promo — WAF 403)
 Test total   : 1.153 (UI 858 · API 295) | Tahap A 26/11: 175/181 lulus (97%), 6 dilewati sengaja, 0 gagal | Flaky 0

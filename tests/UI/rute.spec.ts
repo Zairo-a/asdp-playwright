@@ -513,14 +513,26 @@ test.describe('Rute & Jadwal — menu lain, ubah & duplikasi (tanpa menyimpan)',
     await d.batalForm('Close');
   });
 
-  test('[Negatif] RJ-51 Edit Jadwal: kode jadwal dikosongkan → ada pesan wajib, tetap di langkah 1', async ({ page }) => {
+  test('[Negatif] RJ-51 Edit Jadwal: kode jadwal dikosongkan → ada pesan wajib, tetap di langkah 1 (dicatat sebagai temuan RJ-T27; form ditutup tanpa simpan)', async ({ page }) => {
     const { d } = await detail(page);
     await d.bukaEditJadwal(JADWAL_RO);
     await d.kodeJadwal.fill('');
     await d.lanjut();
-    await expect.poll(async () => (await d.pesanForm()).join(' ')).toMatch(/kode/i);
-    await expect(d.langkah()).toHaveText('1/5');
+    await page.waitForTimeout(800);
+    const pesan = (await d.pesanForm()).join(' ');
+    const langkah = (await d.langkah().innerText()).trim();
+    await cekTemuan(page, {
+      id: 'RJ-T27',
+      judul: 'Ubah Jadwal: kode jadwal boleh dikosongkan — form lanjut ke langkah 2 tanpa pesan wajib',
+      langkah: ['Menu Rute → buka detail rute LEMBAR - PADANG BAI', `Menu baris jadwal ${JADWAL_RO} → Ubah Jadwal`, 'Kosongkan kolom Kode Jadwal', 'Klik Lanjut'],
+      ekspektasi: 'Muncul pesan "Kode jadwal wajib diisi" dan form tetap di langkah 1/5 (seperti form Tambah)',
+      aktual: `Form pindah ke langkah ${langkah}; pesan form: ${pesan ? `"${pesan}"` : '(tidak ada)'}`,
+      cek: async () => { expect(pesan).toMatch(/kode/i); expect(langkah).toBe('1/5'); },
+      fokus: d.langkah(),
+    });
     await d.batalForm('Close');
+    // pastikan tidak ada yang tersimpan: jadwal masih ada dengan kode yang sama
+    await expect.poll(() => d.sel(JADWAL_RO, 'Jam Berangkat'), { timeout: 15_000 }).toBeTruthy();
   });
 
   test('[Negatif] RJ-52 Tanggal Akhir tidak bisa sebelum Tanggal Mulai; [Edge] tanggal yang sama boleh', async ({ page }) => {

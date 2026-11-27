@@ -669,16 +669,71 @@ export class DetailKeberangkatanPage extends Base {
 /* ------------------------------------------------------------------ */
 /* Alokasi Kuota Jadwal (template)                                     */
 /* ------------------------------------------------------------------ */
+/**
+ * Desain 27 Nov: template PER RUTE (tanpa Jadwal), isian % Mitra & Korporasi per kelas/golongan,
+ * Retail = 100% − Mitra − Korporasi. "Berlaku langsung untuk keberangkatan rute ini yang belum di-override
+ * (dibulatkan ke bawah)". API: GET/… /capacity/routes/<id>/template
+ */
 export class TemplateAlokasiPage extends DetailKeberangkatanPage {
   readonly rute = this.page.getByRole('combobox', { name: 'Rute' });
   readonly jadwal = this.page.getByRole('combobox', { name: 'Jadwal' });
+  readonly tabelTemplate = this.main.locator('table').filter({ hasText: 'Kelompok channel' });
+  readonly btnSimpanTpl = this.main.getByRole('button', { name: 'Simpan', exact: true });
+  readonly btnBatalTpl = this.main.getByRole('button', { name: 'Batal', exact: true });
+  readonly linkJadwalRute = this.main.getByRole('link', { name: /Buka di Jadwal Rute/ });
 
-  async buka(rute = DATA.rute, jadwal = DATA.jadwalA) {
+  async bukaKosong() {
     await this.page.goto('/capacity-templates');
-    await this.pilihCombobox(this.rute, 'Cari rute', rute, ruteRegex(rute));
-    await this.pilihCombobox(this.jadwal, 'Cari jadwal', jadwal, new RegExp('^' + esc(jadwal)));
-    await expect(this.tabelAlokasi).toBeVisible();
+    await expect(this.rute).toBeVisible({ timeout: 30_000 });
   }
+  async buka(rute = DATA.rute) {
+    await this.bukaKosong();
+    await this.pilihCombobox(this.rute, 'Cari rute', rute, ruteRegex(rute));
+    await expect(this.tabelTemplate).toBeVisible({ timeout: 30_000 });
+  }
+  async tabTpl(nama: 'Penumpang' | 'Kendaraan') {
+    const tab = this.main.getByRole('tab', { name: nama, exact: true });
+    await tab.click();
+    await expect(tab).toHaveAttribute('aria-selected', 'true');
+    await expect(this.main.getByText(`Template Alokasi Rute · ${nama}`)).toBeVisible();
+  }
+  /** Input % (nth: urutan bila nama kelas kembar, mis. dua "BISNIS"). */
+  persen(channel: 'Mitra' | 'Korporasi', kelas: string, nth = 0) {
+    return this.main.getByRole('textbox', { name: `Persen ${channel} ${kelas}`, exact: true }).nth(nth);
+  }
+  async isiPersen(channel: 'Mitra' | 'Korporasi', kelas: string, nilai: string, nth = 0) {
+    const i = this.persen(channel, kelas, nth);
+    await i.fill(nilai);
+    await i.press('Tab');
+  }
+  /** Teks sel baris Retail per kolom (tanpa kolom label), mis. ["100,00%", …]. */
+  async retail() {
+    const sel = await this.tabelTemplate.locator('tbody tr').filter({ hasText: /^\s*Retail/ }).locator('td, th').allInnerTexts();
+    return sel.slice(1).map((x) => x.trim());
+  }
+  async kolom() {
+    const h = await this.tabelTemplate.locator('thead th').allInnerTexts();
+    return h.slice(1).map((x) => x.split(/\s|\n/)[0].trim());
+  }
+  /** Klik Simpan; dialog konfirmasi (kalau ada) dikonfirmasi; tunggu toast sukses. */
+  async simpanTpl() {
+    await this.btnSimpanTpl.click();
+    const dlg = this.page.getByRole('alertdialog').or(this.page.getByRole('dialog'));
+    if (await dlg.first().waitFor({ state: 'visible', timeout: 2_000 }).then(() => true).catch(() => false)) {
+      await dlg.first().getByRole('button').filter({ hasText: /Simpan|Ya|Lanjut/ }).last().click();
+    }
+    await expect(this.toast.filter({ hasText: /berhasil|disimpan/i }).first()).toBeVisible({ timeout: 20_000 });
+  }
+}
+
+/** Nilai template via API (baca saja) — untuk catat kondisi awal & cek pemulihan. */
+export async function templateAPI(request: import('@playwright/test').APIRequestContext, ruteId = DATA.ruteId) {
+  const r = await request.get(`/api/proxy/cms/capacity/routes/${ruteId}/template`);
+  expect(r.ok(), `GET template rute ${ruteId}: ${r.status()}`).toBeTruthy();
+  const j = await r.json();
+  const ringkas = (bag: any) => Object.fromEntries((bag?.rows ?? []).filter((x: any) => x.editable)
+    .map((x: any) => [x.channel_group, (x.cells ?? []).map((c: any) => `${c.ref}:${c.pct}`).join(',')]));
+  return { pax: ringkas(j?.result?.pax), kendaraan: ringkas(j?.result?.vehicle), raw: j?.result };
 }
 
 /* ------------------------------------------------------------------ */

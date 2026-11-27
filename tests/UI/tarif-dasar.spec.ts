@@ -50,8 +50,11 @@ test.describe('Tarif Dasar — tampilan matriks', () => {
     await t.buka(RUTE_ID);
     for (const tab of ['Pejalan Kaki', 'Kendaraan'] as const) {
       await t.pilihTab(tab);
-      const kosong = (await t.semuaSel()).filter((s) => s.nilai === 0).length;
-      expect(await t.selBelumDiisi(), `tab ${tab}`).toBe(kosong);
+      const sel = await t.semuaSel();
+      const kosong = sel.filter((s) => s.teks.trim() === '').length; // benar-benar belum diisi
+      const nol = sel.filter((s) => s.teks.trim() !== '' && s.nilai === 0).map((s) => s.nama); // diisi Rp 0 (sah, mis. gratis)
+      console.log(`TR-03 ${tab}: ${sel.length} sel, kosong ${kosong}, berisi 0: ${nol.length}${nol.length ? ' → ' + nol.slice(0, 5).join(' | ') : ''}`);
+      expect(await t.selBelumDiisi(), `tab ${tab} (sel kosong ${kosong}, sel bernilai 0 dianggap terisi: ${nol.length})`).toBe(kosong);
     }
   });
 

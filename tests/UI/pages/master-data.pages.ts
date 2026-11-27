@@ -176,8 +176,11 @@ export class MasterDataPage {
   /* ------------------------ aksi per baris ------------------------ */
 
   async bukaMenu(kode: string) {
-    await this.baris(kode).getByRole('button', { name: 'Buka menu' }).click();
-    await expect(this.menu).toBeVisible();
+    // Klik kadang "hilang" saat tabel baru selesai dirender ulang (RJ-67, 27 Nov) → klik ulang sampai menu terbuka
+    await expect(async () => {
+      if (!(await this.menu.isVisible())) await this.baris(kode).getByRole('button', { name: 'Buka menu' }).click();
+      await expect(this.menu).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 15_000 });
     return this.menu;
   }
 

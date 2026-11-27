@@ -1,134 +1,133 @@
-import { test, expect, type Page } from '@playwright/test';
-import { DATA, TemplateAlokasiPage, cekTemuan, ruteRegex } from './pages/kapasitas.pages';
+import { test, expect } from '@playwright/test';
+import { DATA, TemplateAlokasiPage, templateAPI, cekTemuan } from './pages/kapasitas.pages';
 
 /**
- * TEMPLATE ALOKASI RUTE (menu) — halaman /capacity-templates, judul "Alokasi Kuota Jadwal" (READ-ONLY)
- * Keterangan di layar: "Mode B, rute dan jadwal wajib dipilih … Dipakai saat keberangkatan baru dibuat;
- * keberangkatan yang sudah ada tidak berubah." dan "Nilai awal dari Alokasi Kuota Jadwal (dalam %)".
+ * TEMPLATE ALOKASI RUTE — halaman /capacity-templates (READ-ONLY, tidak pernah klik Simpan)
+ * Desain baru (27 Nov 2026): template PER RUTE, isian % Mitra & Korporasi per kelas penumpang /
+ * golongan kendaraan, Retail = 100% − Mitra − Korporasi. Keterangan di layar: "Berlaku langsung untuk
+ * keberangkatan rute ini yang belum di-override (dibulatkan ke bawah)".
+ * Catatan: temuan lama TA-T01 (memuat keberangkatan hari ini) & TA-T02 (bukan %) hilang dengan desain ini.
  * ID: TA-0x (fungsi), TA-T0x (temuan)
  */
 
-const POLA_ALOKASI = /\/capacity\/departures\/(\d{4}-\d{2}-\d{2})\/(\d+)\/allocations/;
-
-async function bukaKosong(page: Page) {
-  const tpl = new TemplateAlokasiPage(page);
-  await page.goto('/capacity-templates');
-  await expect(tpl.rute).toBeVisible();
-  return tpl;
-}
-
-const LANGKAH = [
-  'Buka menu Template Alokasi Rute',
-  `Pilih Rute ${DATA.rute}`,
-  `Pilih Jadwal ${DATA.jadwalA}`,
-];
+const persenKeAngka = (s: string) => Number(s.replace('%', '').replace(/\./g, '').replace(',', '.').trim());
 
 test.describe('Template Alokasi Rute — read-only', () => {
-  test('[Positif] TA-01 state awal: Rute wajib, Jadwal terkunci, pesan "Pilih rute terlebih dahulu"', async ({ page }) => {
-    const tpl = await bukaKosong(page);
-    await expect(tpl.main).toContainText('Rute *');
-    await expect(tpl.main).toContainText('Jadwal *');
-    await expect(tpl.rute).toHaveText(/Pilih rute/);
-    await expect(tpl.jadwal).toBeDisabled();
-    await expect(tpl.main).toContainText('Pilih rute terlebih dahulu');
-  });
-
-  test('[Positif] TA-02 pilih rute → Jadwal aktif & hanya berisi jadwal rute tersebut', async ({ page }) => {
-    const tpl = await bukaKosong(page);
-    await tpl.pilihCombobox(tpl.rute, 'Cari rute', DATA.rute, ruteRegex(DATA.rute));
-    await expect(tpl.jadwal).toBeEnabled();
-    await expect(tpl.main).toContainText('Pilih jadwal untuk memuatnya');
-    await tpl.jadwal.click();
-    const opsi = (await tpl.popover.getByRole('option').allInnerTexts()).map((x) => x.trim());
-    await page.keyboard.press('Escape');
-    expect(opsi.length).toBeGreaterThan(0);
-    const kode = DATA.jadwalA.split('-').slice(0, 2).join('-'); // mis. MRK-BKH
-    for (const o of opsi) expect(o, 'jadwal harus milik rute terpilih').toContain(kode);
-  });
-
-  test('[Positif] TA-03 pilih rute + jadwal → tabel alokasi tampil, sub-tab Penumpang & Kendaraan tersedia', async ({ page }) => {
+  test('[Positif] TA-01 state awal: Rute wajib, pesan "Pilih rute terlebih dahulu", tanpa pilihan Jadwal & tanpa tabel', async ({ page }) => {
     const tpl = new TemplateAlokasiPage(page);
-    await tpl.buka(DATA.rute, DATA.jadwalA);
-    await expect(tpl.tabelAlokasi).toBeVisible();
-    await expect(tpl.subTab('Penumpang')).toBeVisible();
-    await expect(tpl.subTab('Kendaraan')).toBeVisible();
-    await tpl.bukaSubTab('Kendaraan');
-    await expect(tpl.tabelGolongan).toBeVisible();
+    await tpl.bukaKosong();
+    await expect(tpl.main).toContainText('Rute *');
+    await expect(tpl.rute).toHaveText(/Pilih rute/);
+    await expect(tpl.main).toContainText('Pilih rute terlebih dahulu');
+    await expect(tpl.jadwal).toHaveCount(0);
+    await expect(tpl.tabelTemplate).toHaveCount(0);
   });
 
-  test('[Negatif] TA-04 cari rute yang tidak ada → "Tidak ditemukan"', async ({ page }) => {
-    const tpl = await bukaKosong(page);
+  test('[Positif] TA-02 pilih rute → kolom = kelas rute (sesuai API), Retail = 100% − Mitra − Korporasi, link ke Jadwal Rute', async ({ page, request }) => {
+    const tpl = new TemplateAlokasiPage(page);
+    await tpl.buka(DATA.rute);
+    const api = (await templateAPI(request)).raw;
+    expect(await tpl.kolom()).toEqual(api.pax.classes.map((c: any) => c.name));
+    const mitra = api.pax.rows.find((r: any) => r.channel_group === 'mitra').cells.map((c: any) => c.pct);
+    const korp = api.pax.rows.find((r: any) => r.channel_group === 'korporasi').cells.map((c: any) => c.pct);
+    const retail = (await tpl.retail()).map(persenKeAngka);
+    retail.forEach((v, i) => expect(v, `kolom ${i + 1}`).toBeCloseTo(100 - mitra[i] - korp[i], 2));
+    await expect(tpl.linkJadwalRute).toContainText(api.route.code);
+  });
+
+  test('[Positif] TA-03 tab Kendaraan → kolom = golongan kendaraan rute (sesuai API); kembali ke Penumpang', async ({ page, request }) => {
+    const tpl = new TemplateAlokasiPage(page);
+    await tpl.buka(DATA.rute);
+    const api = (await templateAPI(request)).raw;
+    await tpl.tabTpl('Kendaraan');
+    // header kolom berisi nama + kode golongan, mis. "Sepeda\nI"
+    const header = (await tpl.tabelTemplate.locator('thead th').allInnerTexts()).slice(1).map((x) => x.replace(/\s+/g, ' ').trim());
+    expect(header.length).toBe(api.vehicle.golongan.length);
+    api.vehicle.golongan.forEach((g: any, i: number) => expect(header[i]).toBe(`${g.name} ${g.code}`));
+    await tpl.tabTpl('Penumpang');
+    await expect(tpl.persen('Mitra', DATA.kelas)).toBeVisible();
+  });
+
+  test('[Negatif] TA-04 cari rute yang tidak ada → "Tidak ditemukan", tidak ada opsi', async ({ page }) => {
+    const tpl = new TemplateAlokasiPage(page);
+    await tpl.bukaKosong();
     await tpl.rute.click();
     await tpl.popover.getByPlaceholder('Cari rute').fill('ZZZXQ-TIDAK-ADA');
     await expect(tpl.popover.getByText('Tidak ditemukan')).toBeVisible();
     await expect(tpl.popover.getByRole('option')).toHaveCount(0);
     await page.keyboard.press('Escape');
-    await expect(tpl.jadwal).toBeDisabled();
   });
 
-  test('[Edge] TA-05 ganti rute setelah jadwal dipilih → pilihan jadwal ter-reset', async ({ page }) => {
+  test('[Edge] TA-05 isian di luar 0–100: "-1" → 0, "101" → 100, "abc" tidak masuk', async ({ page }) => {
     const tpl = new TemplateAlokasiPage(page);
-    await tpl.buka(DATA.rute, DATA.jadwalA);
-    await tpl.pilihCombobox(tpl.rute, 'Cari rute', DATA.rute2, ruteRegex(DATA.rute2));
-    await expect(tpl.jadwal).not.toContainText(DATA.jadwalA);
+    await tpl.buka(DATA.rute);
+    const m = tpl.persen('Mitra', DATA.kelas);
+    const awal = await m.inputValue();
+    await tpl.isiPersen('Mitra', DATA.kelas, '-1');
+    expect(Number(await m.inputValue())).toBeGreaterThanOrEqual(0);
+    await tpl.isiPersen('Mitra', DATA.kelas, '101');
+    expect(Number(await m.inputValue())).toBeLessThanOrEqual(100);
+    await tpl.isiPersen('Mitra', DATA.kelas, 'abc');
+    expect(await m.inputValue()).not.toMatch(/abc/);
+    await tpl.btnBatalTpl.click();
+    await expect(m).toHaveValue(awal);
+  });
+
+  test('[Negatif] TA-06 Mitra 60% + Korporasi 50% → pesan "melebihi 100%", Simpan terkunci', async ({ page }) => {
+    const tpl = new TemplateAlokasiPage(page);
+    await tpl.buka(DATA.rute);
+    await tpl.isiPersen('Mitra', DATA.kelas, '60');
+    await tpl.isiPersen('Korporasi', DATA.kelas, '50');
+    await expect(tpl.main).toContainText('Mitra + Korporasi melebihi 100% pada salah satu kolom.');
+    await expect(tpl.btnSimpanTpl).toBeDisabled();
+    await tpl.btnBatalTpl.click();
+  });
+
+  test('[Edge] TA-07 batas tepat: Mitra 60% + Korporasi 40% → Retail 0,00% & Simpan aktif; desimal 12,5 → Retail 87,50%', async ({ page }) => {
+    const tpl = new TemplateAlokasiPage(page);
+    await tpl.buka(DATA.rute);
+    const iKelas = (await tpl.kolom()).indexOf(DATA.kelas);
+    await tpl.isiPersen('Mitra', DATA.kelas, '60');
+    await tpl.isiPersen('Korporasi', DATA.kelas, '40');
+    expect((await tpl.retail())[iKelas]).toBe('0,00%');
+    await expect(tpl.btnSimpanTpl).toBeEnabled();
+    await tpl.isiPersen('Korporasi', DATA.kelas, '0');
+    await tpl.isiPersen('Mitra', DATA.kelas, '12,5');
+    expect((await tpl.retail())[iKelas]).toBe('87,50%');
+    await tpl.btnBatalTpl.click();
+  });
+
+  test('[Positif] TA-08 ubah nilai lalu Batal → nilai kembali & tidak ada permintaan simpan ke server', async ({ page, request }) => {
+    const tpl = new TemplateAlokasiPage(page);
+    await tpl.buka(DATA.rute);
+    const awalAPI = await templateAPI(request);
+    const tulis: string[] = [];
+    page.on('request', (r) => { if (/template/.test(r.url()) && r.method() !== 'GET') tulis.push(`${r.method()} ${r.url()}`); });
+    const awal = await tpl.persen('Mitra', DATA.kelas).inputValue();
+    await tpl.isiPersen('Mitra', DATA.kelas, '7');
+    await tpl.btnBatalTpl.click();
+    await expect(tpl.persen('Mitra', DATA.kelas)).toHaveValue(awal);
+    expect(tulis).toEqual([]);
+    expect((await templateAPI(request)).pax).toEqual(awalAPI.pax);
   });
 
   /* --------------------------------- TEMUAN --------------------------------- */
 
-  test('[Temuan] TA-T01 halaman Template seharusnya memuat data TEMPLATE, bukan keberangkatan hari ini', async ({ page }) => {
+  test('[Temuan] TA-T03 pilihan rute seharusnya tetap setelah reload (seperti halaman Keberangkatan)', async ({ page }) => {
     const tpl = new TemplateAlokasiPage(page);
-    const req = page.waitForRequest((r) => /\/allocations/.test(r.url()), { timeout: 30_000 });
-    await tpl.buka(DATA.rute, DATA.jadwalA);
-    const url = (await req).url();
-    const m = url.match(POLA_ALOKASI);
-    await cekTemuan(page, {
-      id: 'TA-T01',
-      judul: 'Halaman "Template Alokasi Rute" memuat alokasi keberangkatan hari ini, bukan template jadwal',
-      langkah: [...LANGKAH, 'Lihat data yang dimuat (Network: …/allocations)'],
-      ekspektasi: 'Halaman memuat template alokasi jadwal (nilai awal, dalam %), bukan data satu keberangkatan',
-      aktual: m
-        ? `Data dimuat dari keberangkatan tanggal ${m[1]} (id ${m[2]}): ${new URL(url).pathname}; tabel menampilkan kolom "terjual" milik keberangkatan itu`
-        : `Data dimuat dari ${new URL(url).pathname}`,
-      cek: async () => expect(url).not.toMatch(POLA_ALOKASI),
-      fokus: tpl.tabelAlokasi,
-    });
-  });
-
-  test('[Temuan] TA-T02 nilai template seharusnya dalam % sesuai keterangan di layar [perlu konfirmasi]', async ({ page }) => {
-    const tpl = new TemplateAlokasiPage(page);
-    await tpl.buka(DATA.rute, DATA.jadwalA);
-    const teks = await tpl.main.innerText();
-    const adaPersen = /\d+\s*%/.test(await tpl.tabelAlokasi.innerText());
-    const adaTerjual = /terjual/i.test(await tpl.tabelAlokasi.innerText());
-    await cekTemuan(page, {
-      id: 'TA-T02',
-      judul: 'Keterangan menyebut nilai template "dalam %", tetapi tabel menampilkan kursi dan kolom "terjual"',
-      langkah: [...LANGKAH, 'Baca keterangan di atas tabel, bandingkan dengan isi tabel'],
-      ekspektasi: 'Tabel template menampilkan persentase per kelompok channel/kelas, tanpa angka terjual',
-      aktual: `Keterangan: "${(teks.match(/Nilai awal dari[^.]*\./) ?? [''])[0]}"; tabel ${adaPersen ? 'berisi' : 'tidak berisi'} nilai %, ${adaTerjual ? 'berisi' : 'tidak berisi'} kolom "terjual"`,
-      cek: async () => {
-        expect(adaPersen).toBe(true);
-        expect(adaTerjual).toBe(false);
-      },
-      fokus: tpl.tabelAlokasi,
-    });
-  });
-
-  test('[Temuan] TA-T03 pilihan rute & jadwal seharusnya tetap setelah reload (seperti halaman Keberangkatan)', async ({ page }) => {
-    const tpl = new TemplateAlokasiPage(page);
-    await tpl.buka(DATA.rute, DATA.jadwalA);
+    await tpl.buka(DATA.rute);
     await page.reload();
-    await expect(tpl.rute).toBeVisible();
+    await expect(tpl.rute).toBeVisible({ timeout: 30_000 });
     const rute = (await tpl.rute.innerText()).trim();
-    const jadwal = (await tpl.jadwal.innerText()).trim();
     await cekTemuan(page, {
       id: 'TA-T03',
-      judul: 'Pilihan rute & jadwal di Template hilang setelah reload',
-      langkah: [...LANGKAH, 'Tekan F5 / reload halaman'],
-      ekspektasi: `Rute "${DATA.rute}" dan jadwal "${DATA.jadwalA}" tetap terpilih (tersimpan di URL, seperti halaman Keberangkatan & Alokasi)`,
-      aktual: `Setelah reload: Rute "${rute}", Jadwal "${jadwal}" — pilihan hilang, URL tanpa parameter`,
+      judul: 'Pilihan rute di Template Alokasi Rute hilang setelah reload',
+      langkah: ['Buka menu Template Alokasi Rute', `Pilih Rute ${DATA.rute}`, 'Tekan F5 / reload halaman'],
+      ekspektasi: `Rute "${DATA.rute}" tetap terpilih (tersimpan di URL, seperti halaman Keberangkatan & Alokasi)`,
+      aktual: `Setelah reload: Rute "${rute}" — pilihan hilang, URL tanpa parameter (${page.url()})`,
       cek: async () => expect(rute).toContain(DATA.rute),
       fokus: tpl.rute,
     });
   });
 });
+
