@@ -9,3 +9,9 @@ node_modules/
 auth.json
 .env
 web-auth.json
+
+# Hasil run (screenshot & laporan bisa memuat data pribadi) — simpan di Drive, bukan Git.
+# Dokumen tertulis (*.md) tetap ikut, kecuali rekap otomatis.
+hasil/*
+!hasil/*.md
+hasil/rekap-terbaru.md
