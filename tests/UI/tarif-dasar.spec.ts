@@ -1,5 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import { execFileSync } from 'child_process';
 import { test, expect } from '@playwright/test';
 import { TarifDasarPage, RiwayatTarifPage } from './pages/tarif.pages';
 import { KategoriPage, KelasPage } from './pages/penumpang.pages';
@@ -122,6 +123,34 @@ test.describe('Tarif Dasar — aksi Unggah (Import), TANPA diajukan', () => {
     await expect(d.getByRole('row').filter({ hasText: /^Pejalan kaki/ }).first()).toContainText('Tidak berubah');
     await expect(d.getByText('File ini belum bisa diajukan.')).toBeVisible();
     await expect(d.getByRole('button', { name: 'Berikutnya' }).last()).toBeDisabled();
+    await d.getByRole('button', { name: 'Batal' }).click();
+  });
+
+  // Phase 3 · TRF-B05 (sumber TC-FRT-01-03 "tarif -1 → ditolak dengan daftar baris yang salah").
+  // File hanya DIPERIKSA lalu Batal — tidak pernah diajukan (pengajuan import tidak bisa dibatalkan, lihat TR-T10).
+  test('[Negatif] TR-08 unggah template berisi tarif NEGATIF (-1) → baris masuk tab Error, tidak bisa diajukan (TRF-B05)', async ({ page }) => {
+    test.setTimeout(240_000); // unduh template + muat ulang + periksa file butuh waktu di server dev
+    const t = new TarifDasarPage(page);
+    await t.buka(RUTE_ID);
+    const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 30_000 }), t.btnUnduh.click()]);
+    fs.mkdirSync(dir, { recursive: true });
+    const asli = path.join(dir, 'template-untuk-negatif.xlsx');
+    const ubah = path.join(dir, 'template-negatif.xlsx');
+    await dl.saveAs(asli);
+    const helper = path.join(process.cwd(), 'tests', 'helpers', 'isi-sel-xlsx.py');
+    // sel kosong yang sama dengan SEL_KOSONG: Lansia [LNS] · BISNIS [28] · Water Taxi - ONLINE [5|2]
+    const alamat = execFileSync('python', ['-I', helper, asli, ubah, 'Pejalan kaki', '[LNS]', '[28]', '[5|2]', '-1'], { encoding: 'utf8' }).trim();
+    console.log(`[INFO] TR-08 sel diubah ke -1: ${alamat}`);
+    await page.reload();
+    const { d } = await bukaImport(page);
+    await unggah(page, d, ubah);
+    await expect(d.getByText('template-negatif.xlsx')).toBeVisible({ timeout: 20_000 });
+    await expect(d.getByRole('tab', { name: /^Error \([1-9]\d*\)$/ }), 'tarif negatif harus terhitung Error').toBeVisible({ timeout: 20_000 });
+    await expect(d.getByRole('button', { name: 'Berikutnya' }).last(), 'file berisi error tidak boleh bisa diajukan').toBeDisabled();
+    await d.getByRole('tab', { name: /^Error/ }).click();
+    const baris = d.getByRole('row').filter({ hasText: /Lansia/ }).first();
+    await expect(baris, 'baris tarif negatif tampil di tab Error').toBeVisible({ timeout: 10_000 });
+    console.log(`[INFO] TR-08 baris Error: ${(await baris.innerText()).replace(/\s+/g, ' ').slice(0, 200)}`);
     await d.getByRole('button', { name: 'Batal' }).click();
   });
 });

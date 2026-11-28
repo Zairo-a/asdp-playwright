@@ -115,6 +115,49 @@ test.describe('Limit Transaksi — aksi (aturan QA selalu NONAKTIF)', () => {
     expect((await limitAPI(page.request)).filter((x) => String(x.code ?? x.id) === KODE)).toHaveLength(1);
   });
 
+  // Phase 3 · LIM-B01/LIM-B03 (BVA): batas minimum valid & nilai sangat besar. Aturan tetap NONAKTIF, terhapus di afterAll (awalan QA-LIM-).
+  async function tambahNonaktif(page: import('@playwright/test').Page, kode: string, pending: string) {
+    const p = new LimitPage(page);
+    await p.goto();
+    await p.bukaTambah();
+    await p.f('Kode').fill(kode);
+    await p.f('Nama').fill(`QA batas ${kode}`);
+    await p.pilihOpsi(p.cb('Prioritas'), 'Sangat Rendah');
+    await p.f('Maks transaksi pending').fill(pending);
+    if ((await p.aktif.getAttribute('aria-checked')) === 'true') await p.aktif.click();
+    await expect(p.aktif, 'aturan QA harus NONAKTIF').toHaveAttribute('aria-checked', 'false');
+    const hasil = await p.simpan();
+    await p.tutup().catch(() => {});
+    return hasil;
+  }
+
+  test('[Edge] LT-13 batas = 1 (minimum valid, tepat di atas 0 yang ditolak) → tersimpan, Nonaktif (LIM-B01)', async ({ page }) => {
+    const kode = `${AW}${acak(4)}`;
+    expect(await tambahNonaktif(page, kode, '1')).toMatch(/berhasil/i);
+    const x = (await limitAPI(page.request)).find((r) => String(r.code ?? r.id) === kode);
+    expect(x, 'aturan batas 1 tersimpan').toBeTruthy();
+    expect(Number(x.is_active ?? 0)).toBe(0);
+    const p = new LimitPage(page);
+    await p.goto();
+    await expect(p.baris(kode)).toContainText('Nonaktif');
+  });
+
+  // Batas atas dari aturan aplikasi yang teramati 27 Nov: "Maks Pending maksimal bernilai 999999."
+  test('[Edge] LT-14 batas atas Maks Pending: 1000000 (max+1) ditolak dengan pesan; 999999 (max) tersimpan (LIM-B03)', async ({ page }) => {
+    const gagalServer: number[] = [];
+    page.on('response', (r) => { if (/\/api\/proxy\/cms\/capacity/.test(r.url()) && r.status() >= 500) gagalServer.push(r.status()); });
+    const kodeLebih = `${AW}${acak(4)}`;
+    const lebih = await tambahNonaktif(page, kodeLebih, '1000000');
+    console.log(`[INFO] LT-14 1000000 → ${lebih}`);
+    expect(lebih).toContain('Maks Pending maksimal bernilai 999999');
+    const kodeMaks = `${AW}${acak(4)}`;
+    expect(await tambahNonaktif(page, kodeMaks, '999999')).toMatch(/berhasil/i);
+    const kode = (await limitAPI(page.request)).map((r) => String(r.code ?? r.id));
+    expect(kode, '999999 tersimpan').toContain(kodeMaks);
+    expect(kode, '1000000 tidak tersimpan').not.toContain(kodeLebih);
+    expect(gagalServer, 'respons 5xx dari API limit').toEqual([]);
+  });
+
   test('[Positif] LT-21 Ubah: nama & maks 5 per Hari → tersimpan; kode terkunci; tetap Nonaktif', async ({ page }) => {
     test.skip(!ok, 'LT-20 gagal');
     const p = new LimitPage(page);

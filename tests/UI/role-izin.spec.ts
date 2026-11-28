@@ -41,9 +41,6 @@ test.describe('Role — tampilan', () => {
     await u.tungguData();
     let total = -1;
     await expect.poll(async () => (total = await u.totalData()), { timeout: 15_000 }).toBe(jumlah).catch(() => {});
-    // Privasi: daftar ini berisi akun CMS asli (nama, username, NRP, telepon) → kaburkan isi tabel
-    // sebelum screenshot bukti; teks "Menampilkan X dari Y data" tetap terbaca sebagai bukti.
-    await t.addStyleTag({ content: 'table tbody { filter: blur(8px) !important; }' });
     await cekTemuan(t, {
       id: 'RL-T01',
       judul: '"Show Users" sebuah role menampilkan semua pengguna (filter role tidak diterapkan)',

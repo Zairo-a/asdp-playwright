@@ -15,3 +15,4 @@ web-auth.json
 hasil/*
 !hasil/*.md
 hasil/rekap-terbaru.md
+hasil/kualitas-*.md

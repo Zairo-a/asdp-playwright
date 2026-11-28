@@ -16,6 +16,7 @@ export default defineConfig({
     ['html', { open: 'never' }],
     ['./rekap-reporter.ts'],
     ['./laporan-reporter.ts'],
+    ['./kualitas-reporter.ts'],
   ],
   use: {
     trace: 'retain-on-failure',

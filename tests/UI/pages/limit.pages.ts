@@ -1,4 +1,5 @@
 import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
+import { fetchUlang } from './jaringan';
 
 /* ------------------------------------------------------------------ */
 /* LIMIT TRANSAKSI /capacity-limits — tanpa toolbar standar (tidak ada cari/filter/export)      */
@@ -86,12 +87,12 @@ export class LimitPage {
 
 const H = { Accept: 'application/json', 'Content-Type': 'application/json' };
 export async function limitAPI(request: APIRequestContext): Promise<any[]> {
-  const r = await request.fetch('/api/proxy/cms/capacity/customer-limits?page=1&limit=100', { headers: H });
+  const r = await fetchUlang(request, '/api/proxy/cms/capacity/customer-limits?page=1&limit=100', { headers: H });
   const j: any = await r.json().catch(() => null);
   return j?.result?.content?.[0]?.rows ?? j?.result?.rows ?? j?.result?.items ?? j?.result?.data ?? [];
 }
 export async function bersihkanLimitQA(request: APIRequestContext, awalan: string) {
   const ids = (await limitAPI(request)).map((x) => String(x.code ?? x.id)).filter((k) => k.startsWith(awalan));
-  if (ids.length) await request.fetch('/api/proxy/cms/capacity/customer-limits/action', { method: 'POST', headers: H, data: JSON.stringify({ action: 'delete', ids }) });
+  if (ids.length) await fetchUlang(request, '/api/proxy/cms/capacity/customer-limits/action', { method: 'POST', headers: H, data: JSON.stringify({ action: 'delete', ids }) });
   return (await limitAPI(request)).filter((x) => String(x.code ?? x.id).startsWith(awalan)).length;
 }

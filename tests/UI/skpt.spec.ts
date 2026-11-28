@@ -87,6 +87,21 @@ test.describe('Kuota SKPT — validasi form', () => {
     await p.tutup();
   });
 
+  // Phase 3 · SKP-B01/SKP-B03 (BVA): pasangan tepat-batas atas 100 | 101 dan minimum valid 1. Form tidak disimpan.
+  test('[Edge] SK-19 Penumpang 101% (tepat di atas batas) → ditolak; 1% (minimum valid) tidak ditolak (SKP-B01/B03)', async ({ page }) => {
+    const p = new SkptPage(page);
+    await p.goto();
+    await p.bukaTambah();
+    await p.nilaiPenumpang.fill('101');
+    await p.klikSimpan();
+    await expect.poll(() => p.pesan()).toContain('Persen tidak boleh lebih dari 100');
+    await p.nilaiPenumpang.fill('1');
+    await p.klikSimpan();
+    await expect.poll(() => p.pesan()).not.toContain('Persen tidak boleh lebih dari 100');
+    expect((await p.pesan()).filter((m) => /persen|nilai/i.test(m) && !/wajib/i.test(m)), 'pesan validasi nilai untuk 1%').toEqual([]);
+    await p.tutup();
+  });
+
   // SK-12 (Penumpang 0%) dipindah ke skpt-ubah.spec.ts (26 Nov): agar validasi 0% benar-benar teruji, rute & tanggal
   // harus diisi — kalau 0% ternyata diterima, aturan TERSIMPAN, jadi butuh spec yang punya pembersihan data.
 

@@ -1,0 +1,36 @@
+@echo off
+REM ============================================================
+REM  Jalankan test OTORISASI (role terbatas) + BATAS KONFIGURASI REFUND  -- Phase 3, 27 Nov 2026
+REM   Otorisasi: role QA tanpa izin / izin Konten Website, akun QA aktif-nonaktif, buka URL & API tanpa izin,
+REM              hapus role yang dipakai. Izin hanya diubah pada role QA. Semua akun & role QA dihapus lagi.
+REM   Batas refund: persentase 0%% / 100%% diterima, -1 / 101 ditolak, batas waktu 0 jam. Aturan QA nonaktif, dihapus lagi.
+REM  1) Login ulang otomatis -> sesi baru disimpan ke auth.json
+REM  2) Jalankan test
+REM  3) Buka laporan + metrik kualitas (hasil\kualitas-terbaru.md)
+REM  JANGAN login CMS di Chrome selama test berjalan (1 akun = 1 sesi).
+REM ============================================================
+cd /d "%~dp0"
+set ALLOW_WRITE=1
+
+echo.
+echo [1/3] Login ulang untuk menyegarkan sesi (auth.json)...
+call npx playwright test --project=ui keberangkatan-login-ubah -g "KL-02" --reporter=line
+if errorlevel 1 (
+  echo [!] Login ulang gagal. Cek QA_CMS_USER / QA_CMS_PASS di .env, atau koneksi ke server dev.
+  pause
+  exit /b 1
+)
+
+echo.
+echo [2/3] Menjalankan test OTORISASI dan BATAS KONFIGURASI REFUND...
+call npx playwright test --project=ui "UI.otorisasi-ubah" "UI.refund-config-batas-ubah"
+
+echo.
+echo [3/3] Selesai. Membuka laporan...
+if exist "hasil\laporan-terbaru.html" (
+  start "" "hasil\laporan-terbaru.html"
+) else (
+  call npx playwright show-report
+)
+if exist "hasil\kualitas-terbaru.md" start "" "hasil\kualitas-terbaru.md"
+pause

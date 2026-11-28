@@ -115,6 +115,47 @@ test.describe('Keberangkatan — Alokasi Korporasi (ubah data + restore)', () =>
     }
   });
 
+  // Phase 3 · ALO-B01/ALO-B02 (BVA pasangan tepat-batas & batas+1) — sumber TC-FCAP-AL-06-01/02
+  test('[Edge] KK-15 Mitra + Korporasi = TEPAT kuota kelas (sekali Simpan) → tersimpan, Retail kelas 0 (ALO-B01)', async ({ page }) => {
+    const d = await bukaAlokasi(page);
+    const kuota = await d.kuotaKelas(DATA.kelas);
+    test.skip(kuota < 2, `kuota kelas ${DATA.kelas} kurang dari 2`);
+    const mitra = Math.floor(kuota / 2);
+    const korp = kuota - mitra;
+    try {
+      await d.isiMitra(DATA.kelas, String(mitra));
+      await d.isiKorporasi(DATA.kelas, String(korp));
+      await d.simpanAlokasi();
+      await d.expectToast('Alokasi berhasil disimpan');
+      await d.reloadAlokasi();
+      await expect(d.inputMitra(DATA.kelas)).toHaveValue(String(mitra));
+      await expect(d.inputKorporasi(DATA.kelas)).toHaveValue(String(korp));
+      expect(await d.nilai('Retail', DATA.kelas), `Retail setelah Mitra ${mitra} + Korporasi ${korp} = kuota ${kuota}`).toBe(0);
+    } finally {
+      await bersihkan(d);
+    }
+  });
+
+  test('[Negatif] KK-16 Mitra + Korporasi = kuota + 1 (tepat di atas batas) → tidak tersimpan melebihi kuota (ALO-B02)', async ({ page }) => {
+    const d = await bukaAlokasi(page);
+    const kuota = await d.kuotaKelas(DATA.kelas);
+    test.skip(kuota < 2, `kuota kelas ${DATA.kelas} kurang dari 2`);
+    const mitra = Math.floor(kuota / 2);
+    const korp = kuota - mitra + 1;
+    try {
+      await d.isiMitra(DATA.kelas, String(mitra));
+      await d.isiKorporasi(DATA.kelas, String(korp));
+      await d.simpanAlokasi();
+      await expect(d.toast.filter({ hasText: /Gagal|berhasil/ }).first()).toBeVisible();
+      await d.reloadAlokasi();
+      const m = Number(await d.inputMitra(DATA.kelas).inputValue());
+      const k = Number(await d.inputKorporasi(DATA.kelas).inputValue());
+      expect(m + k, `tersimpan Mitra ${m} + Korporasi ${k}, kuota kelas ${kuota}`).toBeLessThanOrEqual(kuota);
+    } finally {
+      await bersihkan(d);
+    }
+  });
+
   test('[Positif] KK-14 Kendaraan: simpan Korporasi golongan 1 unit → Retail golongan berkurang 1, bertahan setelah reload', async ({ page }) => {
     const d = await bukaAlokasi(page);
     await d.bukaSubTab('Kendaraan');
