@@ -137,6 +137,7 @@ test.describe('Rute — form Tambah (tanpa menyimpan)', () => {
     await p.pilihPelabuhan(p.asal, ASAL);
     await p.pilihPelabuhan(p.tujuan, TUJUAN);
     await p.lanjut();
+    await expect(p.langkah()).toHaveText('2/3'); // tunggu langkah 2 tampil sebelum mengisi (flaky 26 Nov)
     await p.batasOnline.fill('-5');
     await p.goShow.fill('-3');
     await p.lanjut();

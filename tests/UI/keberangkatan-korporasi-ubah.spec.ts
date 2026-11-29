@@ -4,7 +4,7 @@ import { DATA, KeberangkatanListPage, DetailKeberangkatanPage, cekTemuan } from 
 /**
  * KEBERANGKATAN — Alokasi KORPORASI (MENGUBAH DATA → butuh ALLOW_WRITE=1)
  * Sebelum & sesudah setiap test: semua override dihapus ("Kembalikan semua ke jadwal" di semua sub-tab).
- * ID: KK-1x, KK-T0x
+ * ID: KK-1x, KKR-T0x
  */
 
 test.describe.configure({ mode: 'serial' });
@@ -175,7 +175,7 @@ test.describe('Keberangkatan — Alokasi Korporasi (ubah data + restore)', () =>
 
   /* ------------------------------ TEMUAN ------------------------------ */
 
-  test('[Temuan] KK-T02 (Penumpang) Simpan berikutnya seharusnya TIDAK menghapus override yang sudah tersimpan', async ({ page }) => {
+  test('[Temuan] KKR-T02 (Penumpang) Simpan berikutnya seharusnya TIDAK menghapus override yang sudah tersimpan', async ({ page }) => {
     const d = await bukaAlokasi(page);
     try {
       // 1. simpan Korporasi kelas A
@@ -195,7 +195,7 @@ test.describe('Keberangkatan — Alokasi Korporasi (ubah data + restore)', () =>
       const korp = await d.inputKorporasi(DATA.kelas).inputValue();
       const mitra = await d.inputMitra(KELAS2).inputValue();
       await cekTemuan(page, {
-        id: 'KK-T02',
+        id: 'KKR-T02',
         judul: 'Override alokasi yang sudah tersimpan hilang diam-diam saat Simpan berikutnya (Penumpang)',
         langkah: [
           ...LANGKAH,
@@ -213,7 +213,7 @@ test.describe('Keberangkatan — Alokasi Korporasi (ubah data + restore)', () =>
     }
   });
 
-  test('[Temuan] KK-T03 (Kendaraan) Simpan berikutnya seharusnya TIDAK menghapus override yang sudah tersimpan', async ({ page }) => {
+  test('[Temuan] KKR-T03 (Kendaraan) Simpan berikutnya seharusnya TIDAK menghapus override yang sudah tersimpan', async ({ page }) => {
     const d = await bukaAlokasi(page);
     await d.bukaSubTab('Kendaraan');
     try {
@@ -231,7 +231,7 @@ test.describe('Keberangkatan — Alokasi Korporasi (ubah data + restore)', () =>
       const mitra = await d.inputMitraGol(G1).inputValue();
       const korp = await d.inputKorporasiGol(G2).inputValue();
       await cekTemuan(page, {
-        id: 'KK-T03',
+        id: 'KKR-T03',
         judul: 'Override alokasi kendaraan yang sudah tersimpan hilang diam-diam saat Simpan berikutnya',
         langkah: [
           ...LANGKAH,

@@ -8,7 +8,7 @@ import { DATA, KeberangkatanListPage, DetailKeberangkatanPage, cekTemuan } from 
  *  - Barang & hewan tidak dibatasi kuota; target hanya informasi (transaksi tetap dijual saat target terlampaui)
  *  - Barang curah hanya dijual go-show di loket, bersifat loss (tanpa target)
  *  - Kosongkan target untuk kembali ke nilai jadwal
- * ID: KB-0x, KB-T0x
+ * ID: KB-0x, KBR-T0x
  */
 
 const KAT = process.env.KB_KATEGORI ?? 'Hewan kecil (kucing, anjing)';
@@ -86,13 +86,13 @@ test.describe('Keberangkatan — Barang & Hewan (read-only)', () => {
     if (await d.btnBuang.isEnabled()) await d.btnBuang.click();
   });
 
-  test('[Temuan] KB-T01 kategori "Barang curah" seharusnya mengikuti aturan curah (go-show loket, tanpa target) [perlu konfirmasi]', async ({ page }) => {
+  test('[Temuan] KBR-T01 kategori "Barang curah" seharusnya mengikuti aturan curah (go-show loket, tanpa target) [perlu konfirmasi]', async ({ page }) => {
     const d = await bukaBarang(page);
     const ada = (await d.daftarKategoriBarang()).includes('Barang curah');
     test.skip(!ada, 'Kategori "Barang curah" tidak ada di keberangkatan uji');
     const b = await d.barang('Barang curah');
     await cekTemuan(page, {
-      id: 'KB-T01',
+      id: 'KBR-T01',
       judul: 'Kategori "Barang curah" tidak mengikuti aturan barang curah',
       langkah: [...LANGKAH, 'Lihat baris kategori "Barang curah"', 'Baca keterangan "Barang curah hanya dijual go-show di loket dan bersifat loss"'],
       ekspektasi: 'Channel jual "Loket (go-show)", tanpa target ("— (curah, tidak ada target)"), status "Loss · tidak dibatasi"',

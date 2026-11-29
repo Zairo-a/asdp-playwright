@@ -2,6 +2,7 @@ import { test, expect, type BrowserContextOptions, type Page } from '@playwright
 import { RutePage, DetailRutePage, buatPelabuhanQA, bersihkanQA } from './pages/rute.pages';
 import { PelabuhanPage } from './pages/master-data.pages';
 import { DATA, KeberangkatanListPage, cekTemuan } from './pages/kapasitas.pages';
+import { catatPemulihan } from './pages/pemulihan';
 import { bukaWeb, jadwalWeb, ruteDikenalWeb, tglDepan, tungguSinkron, type Kartu } from './pages/ferizy.pages';
 
 /**
@@ -55,6 +56,44 @@ async function kartuRuteQA(browser: import('@playwright/test').Browser, cocok: (
   }
 }
 const jam10 = (k: Kartu[]) => k.find((x) => x.jam === JADWAL.jam);
+
+/* Pemulihan rantai (lihat pages/pemulihan.ts): RJ-30/RJ-31 gagal → cek rute/jadwal uji sebenarnya tersimpan; kalau belum, buat ulang 1×. */
+let pulihRute = false;
+let pulihJadwal = false;
+async function pastikanRute(page: Page) {
+  if (kodeRute || pulihRute) return !!kodeRute;
+  pulihRute = true;
+  const kode = `${PEL_A.kode}-${PEL_B.kode}`;
+  const p = new RutePage(page);
+  try {
+    await p.goto({ search: kode });
+    if ((await p.baris(kode).count()) === 0) await p.tambahRute(PEL_A.nama, PEL_B.nama).catch(() => '');
+    await p.goto({ search: kode });
+    if ((await p.baris(kode).count()) === 1) kodeRute = kode;
+  } catch { /* tetap tidak pulih */ }
+  catatPemulihan('RJ-30', !!kodeRute);
+  return !!kodeRute;
+}
+async function pastikanJadwal(page: Page) {
+  if (kodeJadwal || pulihJadwal) return !!kodeJadwal;
+  pulihJadwal = true;
+  if (!(await pastikanRute(page))) return false;
+  try {
+    const p = new RutePage(page);
+    await p.goto({ search: kodeRute });
+    let d = await p.bukaDetail(kodeRute);
+    routeId = d.routeId();
+    if ((await d.totalData()) === 0) {
+      await d.tambahJadwal(JADWAL).catch(() => {});
+      await p.goto({ search: kodeRute });
+      d = await p.bukaDetail(kodeRute);
+    }
+    const baris = d.rows.filter({ hasText: JADWAL.jam }).first();
+    if (await baris.count()) kodeJadwal = (await baris.locator('td').nth(1).innerText()).trim();
+  } catch { /* tetap tidak pulih */ }
+  catatPemulihan('RJ-31', !!kodeJadwal);
+  return !!kodeJadwal;
+}
 
 /** Klik Simpan di langkah terakhir: kalau muncul konfirmasi → Simpan; kalau ada pesan error → kembalikan pesannya. */
 async function simpanJikaBisa(d: DetailRutePage): Promise<string> {
@@ -144,7 +183,7 @@ test.describe('Rute & Jadwal — siklus data uji', () => {
   });
 
   test('[Positif] RJ-31 Tambah jadwal 10:00 (kapal default) di detail rute → tampil di detail & daftar "1 Jadwal"', async ({ page }) => {
-    test.skip(!kodeRute, 'RJ-30 gagal');
+    test.skip(!(await pastikanRute(page)), 'RJ-30 gagal, rute uji tidak bisa dipulihkan');
     const p = new RutePage(page);
     await p.goto({ search: kodeRute });
     const d = await p.bukaDetail(kodeRute);
@@ -161,7 +200,7 @@ test.describe('Rute & Jadwal — siklus data uji', () => {
   });
 
   test('[Positif] RJ-32 dampak: rute baru muncul di Keberangkatan & Alokasi dengan keberangkatan + kapal dari jadwal', async ({ page }) => {
-    test.skip(!kodeJadwal, 'RJ-31 gagal');
+    test.skip(!(await pastikanJadwal(page)), 'RJ-31 gagal, jadwal uji tidak bisa dipulihkan');
     expect(await adaDiPilihanKeberangkatan(page, kodeRute)).toBe(true);
     const list = new KeberangkatanListPage(page);
     await list.goto({ route_id: routeId, date_from: DATA.tanggalUji, date_to: DATA.tanggalUji });
@@ -171,7 +210,7 @@ test.describe('Rute & Jadwal — siklus data uji', () => {
 
   test('[Dampak] RJ-71 jadwal baru rute uji (10:00) tampil di web Ferizy dengan kapal yang sama', async ({ page, browser }) => {
     test.setTimeout(300_000); // menunggu sinkron CMS → web
-    test.skip(!kodeJadwal, 'RJ-31 gagal');
+    test.skip(!(await pastikanJadwal(page)), 'RJ-31 gagal, jadwal uji tidak bisa dipulihkan');
     test.skip(!(await adaKeberangkatan(page, TGL_WEB, kodeJadwal, kodeJadwal)), `Tidak ada keberangkatan ${kodeJadwal} di CMS untuk ${TGL_WEB}`);
     const { ctx, web } = await bukaWeb(browser);
     try {
@@ -199,7 +238,7 @@ test.describe('Rute & Jadwal — siklus data uji', () => {
   });
 
   test('[Edge] RJ-37 jadwal hanya hari Senin + kapasitas jadwal 100% → keberangkatan hanya di hari Senin, kuota = kapasitas fisik', async ({ page }) => {
-    test.skip(!kodeRute, 'RJ-30 gagal');
+    test.skip(!(await pastikanRute(page)), 'RJ-30 gagal, rute uji tidak bisa dipulihkan');
     const p = new RutePage(page);
     await p.goto({ search: kodeRute });
     const d = await p.bukaDetail(kodeRute);
@@ -237,7 +276,7 @@ test.describe('Rute & Jadwal — siklus data uji', () => {
   });
 
   test('[Edge] RJ-40 Ubah rute: kapasitas tepat 1% (batas bawah) → tersimpan', async ({ page }) => {
-    test.skip(!kodeRute, 'RJ-30 gagal');
+    test.skip(!(await pastikanRute(page)), 'RJ-30 gagal, rute uji tidak bisa dipulihkan');
     const p = new RutePage(page);
     await p.goto({ search: kodeRute });
     const d = await p.bukaDetail(kodeRute);
@@ -279,7 +318,7 @@ test.describe('Rute & Jadwal — siklus data uji', () => {
   });
 
   test('[Positif] RJ-46 Duplikasi jadwal 10:00 → jadwal baru "<kode>-2" tersimpan dengan jam & kapal yang sama', async ({ page }) => {
-    test.skip(!kodeJadwal, 'RJ-31 gagal');
+    test.skip(!(await pastikanJadwal(page)), 'RJ-31 gagal, jadwal uji tidak bisa dipulihkan');
     const p = new RutePage(page);
     await p.goto({ search: kodeRute });
     const d = await p.bukaDetail(kodeRute);
@@ -294,7 +333,7 @@ test.describe('Rute & Jadwal — siklus data uji', () => {
   });
 
   test('[Temuan] RJ-T14 duplikasi jadwal dengan kode yang sudah dipakai seharusnya ditolak', async ({ page }) => {
-    test.skip(!kodeJadwal, 'RJ-31 gagal');
+    test.skip(!(await pastikanJadwal(page)), 'RJ-31 gagal, jadwal uji tidak bisa dipulihkan');
     const p = new RutePage(page);
     await p.goto({ search: kodeRute });
     const d = await p.bukaDetail(kodeRute);
@@ -324,7 +363,7 @@ test.describe('Rute & Jadwal — siklus data uji', () => {
   });
 
   test('[Temuan] RJ-T11 alokasi Reserve yang melebihi kuota kendaraan seharusnya tidak bisa disimpan', async ({ page }) => {
-    test.skip(!kodeJadwal, 'RJ-31 gagal');
+    test.skip(!(await pastikanJadwal(page)), 'RJ-31 gagal, jadwal uji tidak bisa dipulihkan');
     const p = new RutePage(page);
     await p.goto({ search: kodeRute });
     const d = await p.bukaDetail(kodeRute);
@@ -357,7 +396,7 @@ test.describe('Rute & Jadwal — siklus data uji', () => {
   });
 
   test('[Positif] RJ-61 nonaktifkan jadwal 10:00 → tidak ada keberangkatannya; aktifkan lagi → kembali', async ({ page }) => {
-    test.skip(!kodeJadwal, 'RJ-31 gagal');
+    test.skip(!(await pastikanJadwal(page)), 'RJ-31 gagal, jadwal uji tidak bisa dipulihkan');
     const kodeLain = `${kodeJadwal}-2`;
     const p = new RutePage(page);
     const buka = async () => {
@@ -389,7 +428,7 @@ test.describe('Rute & Jadwal — siklus data uji', () => {
   test('[Dampak] RJ-71b nonaktifkan jadwal 10:00 → hilang dari web; aktifkan lagi → tampil lagi', async ({ page, browser }) => {
     test.skip(!webKenalRute, 'Rute uji tidak dikenal web Ferizy (lihat temuan RJ-T23) — dampak ke web tidak bisa diuji');
     test.setTimeout(300_000); // menunggu sinkron CMS → web
-    test.skip(!kodeJadwal, 'RJ-31 gagal');
+    test.skip(!(await pastikanJadwal(page)), 'RJ-31 gagal, jadwal uji tidak bisa dipulihkan');
     const p = new RutePage(page);
     const buka = async () => { await p.goto({ search: kodeRute }); return p.bukaDetail(kodeRute); };
     const ubahAktivasi = async (d: DetailRutePage) => {
@@ -421,7 +460,7 @@ test.describe('Rute & Jadwal — siklus data uji', () => {
   test('[Dampak] RJ-72 ganti kapal default jadwal 10:00 → nama kapal di web ikut berubah (dikembalikan setelahnya)', async ({ page, browser }) => {
     test.skip(!webKenalRute, 'Rute uji tidak dikenal web Ferizy (lihat temuan RJ-T23) — dampak ke web tidak bisa diuji');
     test.setTimeout(300_000); // menunggu sinkron CMS → web
-    test.skip(!kodeJadwal, 'RJ-31 gagal');
+    test.skip(!(await pastikanJadwal(page)), 'RJ-31 gagal, jadwal uji tidak bisa dipulihkan');
     const p = new RutePage(page);
     const gantiKapal = async (kapal: string) => {
       await p.goto({ search: kodeRute });
@@ -454,7 +493,7 @@ test.describe('Rute & Jadwal — siklus data uji', () => {
   /* ---------------- alokasi: terapkan ke jadwal lain, salin dari; sembunyikan jadwal ---------------- */
 
   test('[Positif] RJ-65 alokasi Reserve 1 unit + "Terapkan juga ke jadwal lain" → jadwal "-2" ikut memakai alokasi yang sama', async ({ page }) => {
-    test.skip(!kodeJadwal, 'RJ-31 gagal');
+    test.skip(!(await pastikanJadwal(page)), 'RJ-31 gagal, jadwal uji tidak bisa dipulihkan');
     const dua = `${kodeJadwal}-2`;
     const p = new RutePage(page);
     await p.goto({ search: kodeRute });
@@ -496,7 +535,7 @@ test.describe('Rute & Jadwal — siklus data uji', () => {
   });
 
   test('[Positif] RJ-67 Sembunyikan jadwal "-2" → tampil di filter "Tersembunyi"; Hapus → masuk filter "Sampah"', async ({ page }) => {
-    test.skip(!kodeJadwal, 'RJ-31 gagal');
+    test.skip(!(await pastikanJadwal(page)), 'RJ-31 gagal, jadwal uji tidak bisa dipulihkan');
     const dua = `${kodeJadwal}-2`;
     const p = new RutePage(page);
     const buka = async () => {
@@ -527,7 +566,7 @@ test.describe('Rute & Jadwal — siklus data uji', () => {
   /* ---------------- rute: duplikasi, sembunyikan, sampah, batal nonaktif, kode bentrok ---------------- */
 
   test('[Positif] RJ-58 Duplikasi rute uji → rute baru tersimpan dengan pengaturan yang sama (kapasitas operasional)', async ({ page }) => {
-    test.skip(!kodeRute, 'RJ-30 gagal');
+    test.skip(!(await pastikanRute(page)), 'RJ-30 gagal, rute uji tidak bisa dipulihkan');
     const p = new RutePage(page);
     await p.goto({ search: kodeRute });
     const kapAsli = (await p.sel(kodeRute, 'Kap. Operasional')).match(/\d+%/)?.[0];
@@ -577,7 +616,7 @@ test.describe('Rute & Jadwal — siklus data uji', () => {
   });
 
   test('[Negatif] RJ-47 Nonaktifkan rute → Batal di konfirmasi → status tetap "Aktif"', async ({ page }) => {
-    test.skip(!kodeRute, 'RJ-30 gagal');
+    test.skip(!(await pastikanRute(page)), 'RJ-30 gagal, rute uji tidak bisa dipulihkan');
     const p = new RutePage(page);
     await p.goto({ search: kodeRute });
     expect(await p.sel(kodeRute, 'Aktivasi')).toBe('Aktif');
@@ -588,7 +627,7 @@ test.describe('Rute & Jadwal — siklus data uji', () => {
   });
 
   test('[Negatif] RJ-48 Ubah rute: kode diganti dengan kode rute lain yang sudah ada → ditolak', async ({ page }) => {
-    test.skip(!kodeRute, 'RJ-30 gagal');
+    test.skip(!(await pastikanRute(page)), 'RJ-30 gagal, rute uji tidak bisa dipulihkan');
     const LAIN = process.env.RJ_RUTE_KODE ?? 'LMB-PGA';
     const p = new RutePage(page);
     await p.goto({ search: kodeRute });
@@ -629,7 +668,7 @@ test.describe('Rute & Jadwal — siklus data uji', () => {
   });
 
   test('[Temuan] RJ-T05 dua jam yang sama di satu form seharusnya ditolak (bukan 2 jadwal berkode sama)', async ({ page }) => {
-    test.skip(!kodeRute, 'RJ-30 gagal');
+    test.skip(!(await pastikanRute(page)), 'RJ-30 gagal, rute uji tidak bisa dipulihkan');
     const p = new RutePage(page);
     await p.goto({ search: kodeRute });
     const d = await p.bukaDetail(kodeRute);
@@ -655,7 +694,7 @@ test.describe('Rute & Jadwal — siklus data uji', () => {
   });
 
   test('[Temuan] RJ-T06 waktu tiba lebih awal dari jam berangkat (hari yang sama) seharusnya ditolak', async ({ page }) => {
-    test.skip(!kodeRute, 'RJ-30 gagal');
+    test.skip(!(await pastikanRute(page)), 'RJ-30 gagal, rute uji tidak bisa dipulihkan');
     const p = new RutePage(page);
     await p.goto({ search: kodeRute });
     const d = await p.bukaDetail(kodeRute);
@@ -684,7 +723,7 @@ test.describe('Rute & Jadwal — siklus data uji', () => {
   });
 
   test('[Negatif] RJ-33 Hapus rute yang masih punya jadwal → ditolak, rute tetap ada', async ({ page }) => {
-    test.skip(!kodeJadwal, 'RJ-31 gagal');
+    test.skip(!(await pastikanJadwal(page)), 'RJ-31 gagal, jadwal uji tidak bisa dipulihkan');
     const p = new RutePage(page);
     await p.goto({ search: kodeRute });
     await p.aksi(kodeRute, 'Hapus Data');
@@ -697,7 +736,7 @@ test.describe('Rute & Jadwal — siklus data uji', () => {
   });
 
   test('[Negatif] PL-40 Hapus pelabuhan yang dipakai rute → ditolak, pelabuhan tetap ada', async ({ page }) => {
-    test.skip(!kodeRute, 'RJ-30 gagal');
+    test.skip(!(await pastikanRute(page)), 'RJ-30 gagal, rute uji tidak bisa dipulihkan');
     const p = new PelabuhanPage(page);
     await p.goto({ search: PEL_A.kode });
     await p.aksi(PEL_A.kode, 'Hapus Data');
@@ -733,7 +772,7 @@ test.describe('Rute & Jadwal — siklus data uji', () => {
   });
 
   test('[Positif] RJ-34 nonaktifkan rute → "Nonaktif" & hilang dari pilihan rute Keberangkatan; aktifkan lagi → kembali', async ({ page }) => {
-    test.skip(!kodeRute, 'RJ-30 gagal');
+    test.skip(!(await pastikanRute(page)), 'RJ-30 gagal, rute uji tidak bisa dipulihkan');
     const p = new RutePage(page);
     await p.goto({ search: kodeRute });
     await p.klikAktivasi(kodeRute); // aktif → nonaktif
@@ -777,7 +816,7 @@ test.describe('Rute & Jadwal — siklus data uji', () => {
   });
 
   test('[Positif] RJ-35 Hapus 1 jadwal (10:00) → hilang dari detail, jumlah berkurang 1', async ({ page }) => {
-    test.skip(!kodeJadwal, 'RJ-31 gagal');
+    test.skip(!(await pastikanJadwal(page)), 'RJ-31 gagal, jadwal uji tidak bisa dipulihkan');
     const p = new RutePage(page);
     await p.goto({ search: kodeRute });
     const d = await p.bukaDetail(kodeRute);
@@ -788,7 +827,7 @@ test.describe('Rute & Jadwal — siklus data uji', () => {
   });
 
   test('[Positif] RJ-36 Hapus massal (Pilih semua → Hapus) → semua jadwal hilang, daftar rute kembali "Tambahkan"', async ({ page }) => {
-    test.skip(!kodeRute, 'RJ-30 gagal');
+    test.skip(!(await pastikanRute(page)), 'RJ-30 gagal, rute uji tidak bisa dipulihkan');
     const p = new RutePage(page);
     await p.goto({ search: kodeRute });
     const d = await p.bukaDetail(kodeRute);
@@ -804,7 +843,7 @@ test.describe('Rute & Jadwal — siklus data uji', () => {
   });
 
   test('[Positif] RJ-38 Hapus rute tanpa jadwal → hilang dari daftar', async ({ page }) => {
-    test.skip(!kodeRute, 'RJ-30 gagal');
+    test.skip(!(await pastikanRute(page)), 'RJ-30 gagal, rute uji tidak bisa dipulihkan');
     const p = new RutePage(page);
     await p.goto({ search: kodeRute });
     await p.aksi(kodeRute, 'Hapus Data');

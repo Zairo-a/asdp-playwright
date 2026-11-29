@@ -4,6 +4,7 @@ import * as path from 'path';
 import { KategoriNotifPage, TemplateNotifPage, KirimNotifPage, TriggerNotifPage, bersihkanNotifQA, barisNotif, unik } from './pages/notifikasi.pages';
 import { cekTemuan } from './pages/kapasitas.pages';
 import { buktiTC } from './pages/bukti-tc';
+import { catatPemulihan } from './pages/pemulihan';
 import { bacaTeksFile } from './pages/baca-file';
 import { FERIZY } from './pages/ferizy.pages';
 
@@ -54,6 +55,29 @@ let tplOk = false;
 let inAppOk = false;
 let trgOk = false;
 let terkirim = false;
+let pulihInApp = false;
+
+/** Pemulihan rantai (lihat pages/pemulihan.ts): NA-12 gagal → cek varian In-App sebenarnya tersimpan; kalau belum, tambah ulang 1×. */
+async function pastikanInApp(page: Page) {
+  if (inAppOk || pulihInApp || !tplOk) return inAppOk;
+  pulihInApp = true;
+  const t = new TemplateNotifPage(page);
+  const adaInApp = async () => {
+    await t.goto({ search: TPL });
+    return (await t.rows.filter({ hasText: 'In-App' }).count()) === 1;
+  };
+  try {
+    if (!(await adaInApp())) {
+      await t.aksiBaris(TPL, 'Tambah varian kanal');
+      await expect(t.form).toBeVisible();
+      if (!/In-App/.test(await t.kanal.innerText())) await t.pilihOpsi(t.kanal, 'In-App');
+      await t.simpan();
+    }
+    inAppOk = await adaInApp();
+  } catch { /* tetap tidak pulih */ }
+  catatPemulihan('NA-12', inAppOk);
+  return inAppOk;
+}
 
 /* ---------------- bantu ---------------- */
 
@@ -248,7 +272,7 @@ test.describe('Aksi — Template', () => {
   });
 
   test('[Negatif] NA-13 Tambah varian kanal yang sudah ada (Push) → ditolak "sudah punya varian Push"', async ({ page }) => {
-    test.skip(!inAppOk, 'NA-12 gagal');
+    test.skip(!(await pastikanInApp(page)), 'NA-12 gagal, varian In-App tidak bisa dipulihkan');
     const t = new TemplateNotifPage(page);
     await t.goto({ search: TPL });
     await t.rows.filter({ hasText: 'In-App' }).getByRole('button', { name: 'Buka menu' }).click();
@@ -261,7 +285,7 @@ test.describe('Aksi — Template', () => {
   });
 
   test('[Dampak] NA-14 Nonaktifkan varian In-App → kanal In-App tidak bisa dipilih di Kirim Notifikasi; Aktifkan lagi → bisa', async ({ page }) => {
-    test.skip(!inAppOk, 'NA-12 gagal');
+    test.skip(!(await pastikanInApp(page)), 'NA-12 gagal, varian In-App tidak bisa dipulihkan');
     const t = new TemplateNotifPage(page);
     const ubah = async (aktif: boolean) => {
       await t.goto({ search: TPL });
@@ -295,7 +319,7 @@ test.describe('Aksi — Template', () => {
 /* ================================================================== */
 test.describe('Aksi — Trigger Otomatis', () => {
   test('[Positif] NA-20 tambah trigger QA "Tarif berubah" → penerima role TES978 (CMS), nonaktif; kanal Push & In-App', async ({ page }) => {
-    test.skip(!inAppOk, 'NA-12 gagal');
+    test.skip(!(await pastikanInApp(page)), 'NA-12 gagal, varian In-App tidak bisa dipulihkan');
     const g = new TriggerNotifPage(page);
     await g.goto();
     await g.bukaTambah();
@@ -400,7 +424,7 @@ test.describe('Aksi — Kirim Notifikasi (penerima: akun uji web saja)', () => {
   test.beforeAll(() => { if (!ID_WEB) console.log('[PERINGATAN] ASDP_WEB_IDENTIFIER kosong di .env'); });
 
   test('[Negatif] NA-34 CSV berisi kontak yang tidak terdaftar → perkiraan penerima 0; tidak dikirim', async ({ page }) => {
-    test.skip(!inAppOk, 'NA-12 gagal');
+    test.skip(!(await pastikanInApp(page)), 'NA-12 gagal, varian In-App tidak bisa dipulihkan');
     const p = new KirimNotifPage(page);
     const n = await wizardSampaiPenerima(p, 'QA Negatif ' + U, csv('qa-tidak-terdaftar.csv', `qa.tidak.terdaftar.${U}@example.invalid`));
     // tanpa daftar & tanpa segmen/rute → perkiraan 0 → coba lanjut
@@ -429,7 +453,7 @@ test.describe('Aksi — Kirim Notifikasi (penerima: akun uji web saja)', () => {
   });
 
   test('[Negatif] NA-35 Waktu tertentu: kosong → "Pilih tanggal dan jam"; waktu lampau → ditolak (min = sekarang)', async ({ page }) => {
-    test.skip(!inAppOk, 'NA-12 gagal');
+    test.skip(!(await pastikanInApp(page)), 'NA-12 gagal, varian In-App tidak bisa dipulihkan');
     const p = new KirimNotifPage(page);
     const n = await wizardSampaiPenerima(p, 'QA Jadwal Negatif ' + U, csv('qa-penerima.csv', ID_WEB));
     expect(n).toBe(1);
@@ -457,7 +481,7 @@ test.describe('Aksi — Kirim Notifikasi (penerima: akun uji web saja)', () => {
 
   test('[Positif] NA-30 Simpan draft (Tertarget, 1 kontak) → baris Draft; menu Lanjutkan & Duplikat; Lanjutkan membuka wizard berisi data draft', async ({ page }) => {
     test.skip(!PERMANEN, ALASAN_PERMANEN);
-    test.skip(!inAppOk, 'NA-12 gagal');
+    test.skip(!(await pastikanInApp(page)), 'NA-12 gagal, varian In-App tidak bisa dipulihkan');
     const p = new KirimNotifPage(page);
     const n = await wizardSampaiPenerima(p, K_DRAFT, csv('qa-penerima.csv', ID_WEB));
     expect(n, 'pengaman: hanya 1 penerima (akun uji web)').toBe(1);
@@ -486,7 +510,7 @@ test.describe('Aksi — Kirim Notifikasi (penerima: akun uji web saja)', () => {
 
   test('[Positif] NA-31 Duplikat draft → muncul kampanye baru berstatus Draft dengan template & penerima sama', async ({ page }) => {
     test.skip(!PERMANEN, ALASAN_PERMANEN);
-    test.skip(!inAppOk, 'NA-12 gagal');
+    test.skip(!(await pastikanInApp(page)), 'NA-12 gagal, varian In-App tidak bisa dipulihkan');
     const p = new KirimNotifPage(page);
     await p.goto();
     const awal = await p.totalData();
@@ -513,7 +537,7 @@ test.describe('Aksi — Kirim Notifikasi (penerima: akun uji web saja)', () => {
 
   test('[Positif] NA-32 Konfirmasi Kirim terjadwal H+30 → Terjadwal; Jeda → Dijeda; Lanjutkan → Terjadwal; Batalkan → Dibatalkan (tidak pernah terkirim)', async ({ page }) => {
     test.skip(!PERMANEN, ALASAN_PERMANEN);
-    test.skip(!inAppOk, 'NA-12 gagal');
+    test.skip(!(await pastikanInApp(page)), 'NA-12 gagal, varian In-App tidak bisa dipulihkan');
     const p = new KirimNotifPage(page);
     const n = await wizardSampaiPenerima(p, K_JADWAL, csv('qa-penerima.csv', ID_WEB));
     expect(n, 'pengaman: hanya 1 penerima (akun uji web)').toBe(1);
@@ -576,7 +600,7 @@ test.describe('Aksi — Kirim Notifikasi (penerima: akun uji web saja)', () => {
 
   test('[Positif] NA-33 Kirim sekarang (In-App) ke akun uji web → status Terkirim/Selesai; Lihat log: 1 penerima Terkirim', async ({ page }) => {
     test.skip(!PERMANEN, ALASAN_PERMANEN);
-    test.skip(!inAppOk, 'NA-12 gagal');
+    test.skip(!(await pastikanInApp(page)), 'NA-12 gagal, varian In-App tidak bisa dipulihkan');
     test.skip(!ID_WEB, 'ASDP_WEB_IDENTIFIER kosong');
     test.setTimeout(300_000);
     const p = new KirimNotifPage(page);
@@ -638,7 +662,7 @@ test.describe('Aksi — Kirim Notifikasi lanjutan (Ubah, Berulang, Relatif, Bata
 
   test('[Positif] NA-36 Ubah kampanye terjadwal: nama & jam diganti → tersimpan, tetap Terjadwal, penerima tetap 1; lalu Batalkan', async ({ page }) => {
     test.skip(!PERMANEN, ALASAN_PERMANEN);
-    test.skip(!inAppOk, 'NA-12 gagal');
+    test.skip(!(await pastikanInApp(page)), 'NA-12 gagal, varian In-App tidak bisa dipulihkan');
     const awal = `QA Ubah ${U}`;
     const baru = `QA Ubah ${U} diubah`;
     const tgl = tglH(40);
@@ -695,7 +719,7 @@ test.describe('Aksi — Kirim Notifikasi lanjutan (Ubah, Berulang, Relatif, Bata
 
   test('[Positif] NA-37 Jadwal Berulang (Mingguan, jam 08:15, tanpa tanggal berakhir) → Terjadwal, jadwal "Berulang"; menu → Batalkan', async ({ page }) => {
     test.skip(!PERMANEN, ALASAN_PERMANEN);
-    test.skip(!inAppOk, 'NA-12 gagal');
+    test.skip(!(await pastikanInApp(page)), 'NA-12 gagal, varian In-App tidak bisa dipulihkan');
     const nama = `QA Berulang ${U}`;
     const p = new KirimNotifPage(page);
     expect(await wizardSampaiPenerima(p, nama, csv('qa-penerima.csv', ID_WEB)), 'pengaman: 1 penerima').toBe(1);
@@ -731,7 +755,7 @@ test.describe('Aksi — Kirim Notifikasi lanjutan (Ubah, Berulang, Relatif, Bata
   });
 
   test('[Negatif] NA-38 Jadwal Relatif keberangkatan: 0/0/0 & minus ditolak; tanpa rute (hanya CSV) seharusnya ditolak — tidak disimpan', async ({ page }) => {
-    test.skip(!inAppOk, 'NA-12 gagal');
+    test.skip(!(await pastikanInApp(page)), 'NA-12 gagal, varian In-App tidak bisa dipulihkan');
     const nama = `QA Relatif ${U}`;
     const p = new KirimNotifPage(page);
     expect(await wizardSampaiPenerima(p, nama, csv('qa-penerima.csv', ID_WEB))).toBe(1);
@@ -777,7 +801,7 @@ test.describe('Aksi — Kirim Notifikasi lanjutan (Ubah, Berulang, Relatif, Bata
   });
 
   test('[Negatif] NA-39 Batas per pengguna: 0 / -1 / 11 ditolak "Isi 1–10"; 10 diterima & tampil di Ringkasan — tidak dikirim', async ({ page }) => {
-    test.skip(!inAppOk, 'NA-12 gagal');
+    test.skip(!(await pastikanInApp(page)), 'NA-12 gagal, varian In-App tidak bisa dipulihkan');
     const nama = `QA Batas ${U}`;
     const p = new KirimNotifPage(page);
     expect(await wizardSampaiPenerima(p, nama, csv('qa-penerima.csv', ID_WEB))).toBe(1);
@@ -803,7 +827,7 @@ test.describe('Aksi — Kirim Notifikasi lanjutan (Ubah, Berulang, Relatif, Bata
   });
 
   test('[Dampak] NA-3A Penerima per segmen/rute/keberangkatan: perkiraan = API estimate, syarat tambahan tidak menambah penerima; Ringkasan Tertarget — TIDAK dikirim', async ({ page }) => {
-    test.skip(!inAppOk, 'NA-12 gagal');
+    test.skip(!(await pastikanInApp(page)), 'NA-12 gagal, varian In-App tidak bisa dipulihkan');
     const nama = `QA Segmen ${U}`;
     const est: number[] = [];
     page.on('response', async (r) => {

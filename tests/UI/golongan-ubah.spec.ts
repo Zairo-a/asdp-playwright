@@ -1,6 +1,7 @@
 import { test, expect, type BrowserContextOptions } from '@playwright/test';
 import { GolonganPage, KapalFormGolongan, KATEGORI_TABEL, bersihkanGolonganQA, buatKapalQA, hapusKapalQA, type DataGolongan } from './pages/golongan.pages';
 import { cekTemuan } from './pages/kapasitas.pages';
+import { catatPemulihan } from './pages/pemulihan';
 import { bukaWeb, opsiGolonganWeb, tungguSinkron } from './pages/ferizy.pages';
 
 /**
@@ -31,6 +32,20 @@ const DATA: DataGolongan = {
   urutan: '99',
 };
 let dibuat = false;
+let pulihDicoba = false;
+
+/** Pemulihan rantai: GK-30 gagal → cek golongan uji sebenarnya tersimpan; kalau belum, buat ulang 1×. */
+async function pastikanGolongan(page: import('@playwright/test').Page) {
+  if (dibuat || pulihDicoba) return dibuat;
+  pulihDicoba = true;
+  const p = new GolonganPage(page);
+  await p.goto({ search: KODE });
+  if ((await p.baris(KODE).count()) === 0) await p.tambah(DATA).catch(() => {});
+  await p.goto({ search: KODE });
+  dibuat = (await p.baris(KODE).count()) === 1;
+  catatPemulihan('GK-30', dibuat);
+  return dibuat;
+}
 
 async function apiCtx(playwright: any) {
   const u = test.info().project.use as BrowserContextOptions & { baseURL?: string };
@@ -84,12 +99,12 @@ test.describe('Golongan Kendaraan — siklus data uji', () => {
   });
 
   test('[Positif] GK-31 dampak: golongan Aktif muncul di form Master Kapal langkah "Kapasitas Kendaraan"', async ({ page }) => {
-    test.skip(!dibuat, 'GK-30 gagal');
+    test.skip(!(await pastikanGolongan(page)), 'GK-30 gagal, data uji tidak bisa dipulihkan');
     expect(await adaDiFormKapal(page, DATA.nama)).toBe(true);
   });
 
   test('[Dampak] GK-51a golongan baru (Aktif) muncul di pilihan golongan web', async ({ page, browser }) => {
-    test.skip(!dibuat, 'GK-30 gagal');
+    test.skip(!(await pastikanGolongan(page)), 'GK-30 gagal, data uji tidak bisa dipulihkan');
     test.setTimeout(300_000); // menunggu sinkron CMS → web
     const ada = await diWebGolongan(browser, KODE, true);
     await cekTemuan(page, {
@@ -103,7 +118,7 @@ test.describe('Golongan Kendaraan — siklus data uji', () => {
   });
 
   test('[Negatif] GK-32 kode golongan yang sudah dipakai → ditolak, tidak ada data ganda', async ({ page }) => {
-    test.skip(!dibuat, 'GK-30 gagal');
+    test.skip(!(await pastikanGolongan(page)), 'GK-30 gagal, data uji tidak bisa dipulihkan');
     const p = new GolonganPage(page);
     await p.goto();
     await p.bukaTambah();
@@ -143,7 +158,7 @@ test.describe('Golongan Kendaraan — siklus data uji', () => {
   });
 
   test('[Positif] GK-33 Ubah nama & Nilai SUP → daftar ikut berubah', async ({ page }) => {
-    test.skip(!dibuat, 'GK-30 gagal');
+    test.skip(!(await pastikanGolongan(page)), 'GK-30 gagal, data uji tidak bisa dipulihkan');
     const p = new GolonganPage(page);
     await p.goto({ search: KODE });
     await p.bukaUbah(KODE);
@@ -157,7 +172,7 @@ test.describe('Golongan Kendaraan — siklus data uji', () => {
   });
 
   test('[Positif] GK-41 dampak: Nilai SUP baru (2,25) tampil di kolom "SUP golongan" form Master Kapal', async ({ page }) => {
-    test.skip(!dibuat, 'GK-30 gagal');
+    test.skip(!(await pastikanGolongan(page)), 'GK-30 gagal, data uji tidak bisa dipulihkan');
     const k = new KapalFormGolongan(page);
     await k.bukaLangkahKendaraan(KAPAL);
     const baris = k.form.locator('tbody tr').filter({ has: page.getByRole('textbox', { name: KapalFormGolongan.labelGolongan(DATA.nama) }) });
@@ -167,7 +182,7 @@ test.describe('Golongan Kendaraan — siklus data uji', () => {
   });
 
   test('[Negatif] GK-34 Ubah: Nilai SUP dikosongkan → "Nilai SUP wajib diisi", data lama tetap', async ({ page }) => {
-    test.skip(!dibuat, 'GK-30 gagal');
+    test.skip(!(await pastikanGolongan(page)), 'GK-30 gagal, data uji tidak bisa dipulihkan');
     const p = new GolonganPage(page);
     await p.goto({ search: KODE });
     await p.bukaUbah(KODE);
@@ -180,7 +195,7 @@ test.describe('Golongan Kendaraan — siklus data uji', () => {
   });
 
   test('[Positif] GK-35 Nonaktifkan → Status "Nonaktif", menu jadi "Aktifkan", muncul di filter Nonaktif, hilang dari form kapal', async ({ page }) => {
-    test.skip(!dibuat, 'GK-30 gagal');
+    test.skip(!(await pastikanGolongan(page)), 'GK-30 gagal, data uji tidak bisa dipulihkan');
     const p = new GolonganPage(page);
     await p.goto({ search: KODE });
     await p.ubahStatus(KODE, false);
@@ -194,7 +209,7 @@ test.describe('Golongan Kendaraan — siklus data uji', () => {
   });
 
   test('[Dampak] GK-51b golongan Nonaktif → hilang dari pilihan golongan web', async ({ page, browser }) => {
-    test.skip(!dibuat, 'GK-30 gagal');
+    test.skip(!(await pastikanGolongan(page)), 'GK-30 gagal, data uji tidak bisa dipulihkan');
     test.setTimeout(300_000); // menunggu sinkron CMS → web
     const ada = await diWebGolongan(browser, KODE, false);
     await cekTemuan(page, {
@@ -208,7 +223,7 @@ test.describe('Golongan Kendaraan — siklus data uji', () => {
   });
 
   test('[Negatif] GK-36 Aktifkan → Batal di konfirmasi → tetap Nonaktif', async ({ page }) => {
-    test.skip(!dibuat, 'GK-30 gagal');
+    test.skip(!(await pastikanGolongan(page)), 'GK-30 gagal, data uji tidak bisa dipulihkan');
     const p = new GolonganPage(page);
     await p.goto({ search: KODE });
     await p.aksi(KODE, 'Aktifkan');
@@ -220,7 +235,7 @@ test.describe('Golongan Kendaraan — siklus data uji', () => {
   });
 
   test('[Positif] GK-37 Aktifkan kembali → Status "Aktif", muncul lagi di form kapal; [Edge] nama & SUP tidak berubah setelah nonaktif → aktif', async ({ page }) => {
-    test.skip(!dibuat, 'GK-30 gagal');
+    test.skip(!(await pastikanGolongan(page)), 'GK-30 gagal, data uji tidak bisa dipulihkan');
     const p = new GolonganPage(page);
     await p.goto({ search: KODE });
     if ((await p.sel(KODE, 'Status')) !== 'Aktif') await p.ubahStatus(KODE, true);
@@ -232,7 +247,7 @@ test.describe('Golongan Kendaraan — siklus data uji', () => {
   });
 
   test('[Dampak] GK-51c golongan Aktif lagi → muncul lagi di pilihan golongan web', async ({ page, browser }) => {
-    test.skip(!dibuat, 'GK-30 gagal');
+    test.skip(!(await pastikanGolongan(page)), 'GK-30 gagal, data uji tidak bisa dipulihkan');
     test.setTimeout(300_000); // menunggu sinkron CMS → web
     const ada = await diWebGolongan(browser, KODE, true);
     await cekTemuan(page, {
@@ -246,7 +261,7 @@ test.describe('Golongan Kendaraan — siklus data uji', () => {
   });
 
   test('[Negatif] GK-40 Hapus golongan yang DIPAKAI kapal → ditolak, golongan tetap ada', async ({ page, playwright }) => {
-    test.skip(!dibuat, 'GK-30 gagal');
+    test.skip(!(await pastikanGolongan(page)), 'GK-30 gagal, data uji tidak bisa dipulihkan');
     const req = await apiCtx(playwright);
     try {
       await buatKapalQA(req, KAPAL_QA, KODE, KAPAL);
@@ -269,7 +284,7 @@ test.describe('Golongan Kendaraan — siklus data uji', () => {
         cek: async () => expect(masihAda).toBe(true),
         fokus: masihAda ? p.baris(KODE) : p.tabel,
       });
-      if (!masihAda) dibuat = false;
+      if (!masihAda) { dibuat = false; pulihDicoba = true; }
     } finally {
       await hapusKapalQA(req, KAPAL_QA);
       await req.dispose();
@@ -277,7 +292,7 @@ test.describe('Golongan Kendaraan — siklus data uji', () => {
   });
 
   test('[Negatif] GK-38 Hapus → Batal di konfirmasi → data tetap ada', async ({ page }) => {
-    test.skip(!dibuat, 'GK-30 gagal');
+    test.skip(!(await pastikanGolongan(page)), 'GK-30 gagal, data uji tidak bisa dipulihkan');
     const p = new GolonganPage(page);
     await p.goto({ search: KODE });
     await p.aksi(KODE, 'Hapus Data');
@@ -287,7 +302,7 @@ test.describe('Golongan Kendaraan — siklus data uji', () => {
   });
 
   test('[Positif] GK-39 Hapus Data → hilang dari daftar, total berkurang 1', async ({ page }) => {
-    test.skip(!dibuat, 'GK-30 gagal');
+    test.skip(!(await pastikanGolongan(page)), 'GK-30 gagal, data uji tidak bisa dipulihkan');
     const p = new GolonganPage(page);
     await p.goto();
     const awal = await p.totalData();

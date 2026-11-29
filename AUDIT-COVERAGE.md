@@ -550,11 +550,11 @@ Halaman: Keberangkatan (daftar), Detail keberangkatan · Spec: `keberangkatan-*.
 | Detail & rumus kapasitas | ✅ Valid | keberangkatan-detail (20), KA-K04 |  |
 | Nonaktif/Aktif, Set Offline/Online, aksi massal | ✅ Valid | KA-U01..04 |  |
 | Ubah kapasitas % (batas 1% & 100%) | ✅ Valid | KA-U05..07 |  |
-| Alokasi Mitra/Korporasi penumpang (simpan, batas, melebihi) | ✅ Valid | KA-U08..12, KK-10..13 | KK-T02 |
+| Alokasi Mitra/Korporasi penumpang (simpan, batas, melebihi) | ✅ Valid | KA-U08..12, KK-10..13 | KKR-T02 |
 | Alokasi kendaraan (Normal/Reserve/Restrict, SUP) | ✅ Valid | KV-01..15 | KV-T01..T03 |
 | Ganti kapal (override) | ✅ Valid | KA-K01..14 | KA-K05/K11 |
 | Barang & hewan | ✅ Valid | keberangkatan-barang (12) |  |
-| Korporasi kendaraan | ✅ Valid | KK-14 | KK-T03 |
+| Korporasi kendaraan | ✅ Valid | KK-14 | KKR-T03 |
 | Simpan bersamaan 2 sesi | ✅ Valid | KC-01 | KC-T01/T02 |
 | Sesi login | ✅ Valid | keberangkatan-sesi/login |  |
 | Dampak: web Ferizy (muncul/Offline/Nonaktif/kapasitas) | ⛔ Blocked | KA-X10..13 | FERIZY_READY belum diset (menunggu integrasi reservasi) |

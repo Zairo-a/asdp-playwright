@@ -216,13 +216,9 @@ test.describe('Pelabuhan — siklus data uji', () => {
 
   /* ------------------------- DAMPAK & TEMUAN ------------------------- */
 
-  test('[Positif] PL-39 dampak: pelabuhan nonaktif tidak muncul di pilihan rute baru', async () => {
-    test.fixme(true, 'Dilengkapi saat modul Rute & Jadwal dibuat (butuh selector form Tambah Rute)');
-  });
-
-  test('[Negatif] PL-40 pelabuhan yang dipakai jadwal aktif → Hapus ditolak', async () => {
-    test.fixme(true, 'Butuh pelabuhan uji yang dipakai rute uji — dibuat bersama modul Rute & Jadwal, supaya pelabuhan asli tidak pernah tersentuh');
-  });
+  // PL-39 (pelabuhan Nonaktif tidak ditawarkan di form Tambah rute) & PL-40 (pelabuhan dipakai rute → Hapus ditolak)
+  // diuji di rute-ubah.spec.ts, karena butuh pelabuhan + rute uji milik QA yang dibuat di sana.
+  // Placeholder test.fixme di sini dihapus 28 Nov 2026 agar tidak terhitung BLOCKED dua kali.
 
   test('[Temuan] PL-T10 pesan error simpan memakai nama field bahasa Inggris', async ({ page }) => {
     const p = new PelabuhanPage(page);

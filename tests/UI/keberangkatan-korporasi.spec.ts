@@ -5,7 +5,7 @@ import { DATA, KeberangkatanListPage, DetailKeberangkatanPage, cekTemuan } from 
  * KEBERANGKATAN — Alokasi KORPORASI (READ-ONLY: semua perubahan di-"Buang Perubahan")
  * Halaman: detail keberangkatan → tab Alokasi → baris "Korporasi" (sub-tab Penumpang & Kendaraan)
  * Aturan di layar: "Mitra/Korporasi habis → ambil sisa Retail; Retail habis → ditolak."
- * ID: KK-0x, KK-T0x
+ * ID: KK-0x, KKR-T0x
  */
 
 const G = process.env.KV_GOL_KECIL ?? 'I';
@@ -77,13 +77,13 @@ test.describe('Keberangkatan — Alokasi Korporasi (read-only)', () => {
     await expect(d.btnSimpan).toBeDisabled();
   });
 
-  test('[Temuan] KK-T01 preview Korporasi valid (Penumpang) seharusnya mengurangi Retail sebelum disimpan', async ({ page }) => {
+  test('[Temuan] KKR-T01 preview Korporasi valid (Penumpang) seharusnya mengurangi Retail sebelum disimpan', async ({ page }) => {
     const d = await bukaAlokasi(page);
     const kuota = await d.kuotaKelas(DATA.kelas);
     const retail = await d.nilai('Retail', DATA.kelas);
     await d.isiKorporasi(DATA.kelas, '3');
     await cekTemuan(page, {
-      id: 'KK-T01',
+      id: 'KKR-T01',
       judul: 'Preview alokasi salah saat Korporasi diisi nilai yang valid',
       langkah: [...LANGKAH, `Isi Korporasi kelas ${DATA.kelas} = 3 (kuota kelas ${kuota}), belum klik Simpan`],
       ekspektasi: `Retail ${DATA.kelas} otomatis jadi ${retail - 3}, total kelas tetap ${kuota}, status "Sesuai kuota"`,

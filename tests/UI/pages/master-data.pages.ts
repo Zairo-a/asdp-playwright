@@ -127,10 +127,27 @@ export class MasterDataPage {
 
   /* ----------------------------- toolbar ------------------------------ */
 
-  async cariData(kata: string) {
-    await this.cari.fill(kata);
-    await expect(this.page).toHaveURL(kata ? new RegExp(`search=${encodeURIComponent(kata)}`) : /.*/);
+  /**
+   * Jalankan `aksi` (cari / filter / ganti limit), lalu tunggu DATA BARU dari server sebelum tabel dibaca.
+   * Dulu cukup `tungguData()` — padahal ringkasan "Menampilkan …" sudah tampil SEBELUM aksi, sehingga test
+   * kadang membaca baris lama (penyebab flaky GK-06, KP-12, KK-03, KK-10; 28 Nov 2026).
+   * Respons daftar = GET /api/proxy/cms/…?…limit=… ; kalau tidak ada request (mis. data dari cache) → lanjut setelah 15 dtk.
+   */
+  async denganDataBaru(aksi: () => Promise<void>, cocok: (url: string) => boolean = () => true) {
+    const datang = this.page
+      .waitForResponse((r) => /\/api\/proxy\/cms\/[^?]+\?.*\blimit=/.test(r.url()) && r.request().method() === 'GET' && cocok(r.url()), { timeout: 15_000 })
+      .catch(() => null);
+    await aksi();
+    await datang;
+    await this.page.waitForTimeout(300); // beri waktu tabel menggambar ulang
     await this.tungguData();
+  }
+
+  async cariData(kata: string) {
+    await this.denganDataBaru(async () => {
+      await this.cari.fill(kata);
+      await expect(this.page).toHaveURL(kata ? new RegExp(`search=${encodeURIComponent(kata)}`) : /.*/);
+    }, (url) => !kata || url.includes(`search=${encodeURIComponent(kata)}`) || url.includes(`search=${kata}`));
   }
 
   /** Klik header untuk sort; kembalikan isi kolom setelah sort. */
@@ -146,17 +163,20 @@ export class MasterDataPage {
   }
 
   async setLimit(n: 10 | 25 | 50 | 100) {
-    await this.btnLimit.click();
-    await this.menu.getByRole('menuitemradio', { name: String(n), exact: true }).click();
-    await expect(this.btnLimit).toHaveText(`Limit ${n}`);
-    await this.tungguData();
+    await this.denganDataBaru(async () => {
+      await this.btnLimit.click();
+      await this.menu.getByRole('menuitemradio', { name: String(n), exact: true }).click();
+      await expect(this.btnLimit).toHaveText(`Limit ${n}`);
+    }, (url) => new RegExp(`\\blimit=${n}\\b`).test(url));
   }
 
   /** Popover "Filter Aktivasi": centang Aktif / Nonaktif (sebelum 23 Nov 2026: "Tidak Aktif"). */
   async filterAktivasi(pilihan: 'Aktif' | 'Nonaktif' | 'Tidak Aktif' | 'Tersembunyi' | 'Sampah') {
     await this.btnFilter.click();
     await expect(this.popover).toBeVisible();
-    await this.popover.getByRole('checkbox', { name: pilihan, exact: true }).click();
+    await this.denganDataBaru(async () => {
+      await this.popover.getByRole('checkbox', { name: pilihan, exact: true }).click();
+    });
     await this.page.keyboard.press('Escape');
     await this.tungguData();
   }

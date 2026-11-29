@@ -4,7 +4,7 @@ import { DATA, KeberangkatanListPage, DetailKeberangkatanPage, cekTemuan } from 
 /**
  * KEBERANGKATAN — Alokasi BARANG & HEWAN (MENGUBAH DATA → butuh ALLOW_WRITE=1)
  * Sebelum & sesudah setiap test: semua override dihapus ("Kembalikan semua ke jadwal" di semua sub-tab).
- * ID: KB-1x, KB-T0x
+ * ID: KB-1x, KBR-T0x
  */
 
 test.describe.configure({ mode: 'serial' });
@@ -123,7 +123,7 @@ test.describe('Keberangkatan — Barang & Hewan (ubah data + restore)', () => {
       const tersimpan = await d.inputTarget(KAT).inputValue();
       const status = (await d.barang(KAT)).status;
       await cekTemuan(page, {
-        id: 'KB-T04',
+        id: 'KBR-T04',
         judul: 'Target barang/hewan 0 tidak tersimpan sebagai 0 [perlu konfirmasi]',
         langkah: [...LANGKAH, `Isi Target informasi "${KAT}" = 0 → Simpan`, 'Muat ulang halaman, buka lagi sub-tab Barang & Hewan'],
         ekspektasi: 'Target tersimpan 0 (tidak ada kuota untuk kategori ini), berbeda dengan kosong yang berarti tidak dibatasi',
@@ -138,7 +138,7 @@ test.describe('Keberangkatan — Barang & Hewan (ubah data + restore)', () => {
 
   /* ------------------------------ TEMUAN ------------------------------ */
 
-  test('[Temuan] KB-T02 target sangat besar seharusnya ditolak dengan pesan validasi, bukan error server (HTTP 500)', async ({ page }) => {
+  test('[Temuan] KBR-T02 target sangat besar seharusnya ditolak dengan pesan validasi, bukan error server (HTTP 500)', async ({ page }) => {
     const d = await bukaBarang(page);
     try {
       await d.isiTarget(KAT, '999999999999');
@@ -147,7 +147,7 @@ test.describe('Keberangkatan — Barang & Hewan (ubah data + restore)', () => {
       await expect(toast).toBeVisible();
       const pesan = (await toast.innerText()).replace(/\n/g, ' / ');
       await cekTemuan(page, {
-        id: 'KB-T02',
+        id: 'KBR-T02',
         judul: 'Target barang/hewan sangat besar menyebabkan error server (HTTP 500)',
         langkah: [...LANGKAH, `Isi Target informasi "${KAT}" = 999999999999`, 'Klik Simpan'],
         ekspektasi: 'Ditolak dengan pesan validasi yang jelas (mis. "Target maksimal …"), server membalas 4xx (bukan 500)',
@@ -160,7 +160,7 @@ test.describe('Keberangkatan — Barang & Hewan (ubah data + restore)', () => {
     }
   });
 
-  test('[Temuan] KB-T03 Simpan berikutnya seharusnya TIDAK menghapus target yang sudah tersimpan', async ({ page }) => {
+  test('[Temuan] KBR-T03 Simpan berikutnya seharusnya TIDAK menghapus target yang sudah tersimpan', async ({ page }) => {
     const d = await bukaBarang(page);
     try {
       await d.isiTarget(KAT, '10');
@@ -177,7 +177,7 @@ test.describe('Keberangkatan — Barang & Hewan (ubah data + restore)', () => {
       const t1 = await d.inputTarget(KAT).inputValue();
       const t2 = await d.inputTarget(KAT2).inputValue();
       await cekTemuan(page, {
-        id: 'KB-T03',
+        id: 'KBR-T03',
         judul: 'Target barang/hewan yang sudah tersimpan hilang diam-diam saat Simpan berikutnya',
         langkah: [
           ...LANGKAH,

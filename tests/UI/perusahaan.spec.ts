@@ -117,7 +117,7 @@ test.describe('Perusahaan — form (tanpa menyimpan)', () => {
       hasil.push(`"${e}" → ${pesan.join(' / ') || 'tanpa pesan'}`);
     }
     await cekTemuan(page, {
-      id: 'PR-T01',
+      id: 'PR-T09',
       judul: 'Email perusahaan yang tidak valid tidak ditolak',
       langkah: ['Perusahaan → Tambah', 'Isi kode & nama, Email "abc@" lalu "abc.com"', 'Klik Simpan (lalu Batal)'],
       ekspektasi: 'Muncul pesan format email tidak valid',
