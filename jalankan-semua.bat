@@ -25,7 +25,7 @@ copy /y "hasil\kualitas-terbaru.md" "hasil\kualitas-semua-1-masterdata.md" >nul 
 call :login 2 || goto :gagal
 echo.
 echo [Kelompok 2/3] Tarif, kuota, notifikasi, layanan, akses ^& refund...
-call npx playwright test --project=ui "UI.tarif" "UI.template-alokasi" "UI.aturan-harga" "UI.notifikasi" "UI.skpt" "UI.transfer-kuota" "UI.penambahan-kuota" "UI.customer-care" "UI.role-izin" "UI.pengguna" "UI.refund" "UI.otorisasi"
+call npx playwright test --project=ui "UI.tarif" "UI.template-alokasi" "UI.aturan-harga" "UI.notifikasi" "UI.skpt" "UI.transfer-kuota" "UI.penambahan-kuota" "UI.customer-care" "UI.role-izin" "UI.pengguna" "UI.refund" "UI.otorisasi" "UI.konten-web" "UI.penjadwalan"
 copy /y "hasil\laporan-terbaru.html" "hasil\laporan-semua-2-tarif-akses.html" >nul 2>&1
 copy /y "hasil\kualitas-terbaru.md" "hasil\kualitas-semua-2-tarif-akses.md" >nul 2>&1
 

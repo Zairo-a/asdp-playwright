@@ -11,6 +11,12 @@ import { expect, type Locator, type Page } from '@playwright/test';
  *   konfirmasi: alertdialog ("… Data?" / "Hapus …?") dengan tombol aksi
  *   pager    : "Menampilkan a-b dari N data" · "Limit 10" (10/25/50/100) · ← Sebelumnya / Berikutnya →
  */
+/** Pola regex nilai `search=` di URL: spasi boleh %20 atau +. */
+const polaCari = (kata: string) =>
+  encodeURIComponent(kata)
+    .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    .replace(/%20/g, '(?:%20|\\+)');
+
 export class MasterDataPage {
   readonly main: Locator;
   readonly heading: Locator;
@@ -63,7 +69,7 @@ export class MasterDataPage {
     // tapi tombolnya sama: "Kembali" & "Ya, Batalkan" → kenali dari tombol "Ya, Batalkan".
     this.konfirmasiBatal = page
       .locator('[role="alertdialog"], [role="dialog"]')
-      .filter({ has: page.getByRole('button', { name: 'Ya, Batalkan', exact: true }) });
+      .filter({ has: page.getByRole('button', { name: /^Ya, batalkan$/i }) }); // Konten web: "Ya, batalkan" (huruf kecil)
     this.toast = page.locator('[data-sonner-toast]');
   }
 
@@ -146,8 +152,9 @@ export class MasterDataPage {
   async cariData(kata: string) {
     await this.denganDataBaru(async () => {
       await this.cari.fill(kata);
-      await expect(this.page).toHaveURL(kata ? new RegExp(`search=${encodeURIComponent(kata)}`) : /.*/);
-    }, (url) => !kata || url.includes(`search=${encodeURIComponent(kata)}`) || url.includes(`search=${kata}`));
+      // spasi bisa ditulis %20 atau + di URL (halaman Konten memakai +)
+      await expect(this.page).toHaveURL(kata ? new RegExp(`search=${polaCari(kata)}`) : /.*/);
+    }, (url) => !kata || new RegExp(`search=${polaCari(kata)}`).test(url));
   }
 
   /** Klik header untuk sort; kembalikan isi kolom setelah sort. */
@@ -310,7 +317,7 @@ export class MasterDataPage {
       .waitFor({ state: 'visible', timeout: 2_000 })
       .then(() => true, () => false);
     if (muncul) {
-      await this.konfirmasiBatal.getByRole('button', { name: jawab, exact: true }).click();
+      await this.konfirmasiBatal.getByRole('button', { name: new RegExp(`^${jawab}$`, 'i') }).click();
       await expect(this.konfirmasiBatal).toBeHidden();
     }
     if (jawab === 'Ya, Batalkan') await expect(this.form).toBeHidden();
