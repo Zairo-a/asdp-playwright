@@ -24,7 +24,7 @@ export default defineConfig({
   projects: [
     {
       name: 'api',
-      testIgnore: [...abaikanUbah, 'ui/**'],
+      testIgnore: [...abaikanUbah, 'ui/**', 'video/**'],
       use: {
         baseURL: 'https://dev.api.asdp.garudakreasi.com/api/',
       },
@@ -39,6 +39,26 @@ export default defineConfig({
         storageState: 'auth.json',
         timezoneId: 'Asia/Jakarta',
         viewport: { width: 1366, height: 768 },
+        screenshot: 'only-on-failure',
+      },
+    },
+    {
+      // VIDEO ALUR POSITIF per modul (tambah → dampak → ubah → dampak → hapus → dampak), 29 Nov 2026.
+      // Selalu merekam video, gerakan diperlambat agar enak ditonton; hasil disalin ke hasil/video/<modul>-alur-positif.webm
+      // Jalankan: set ALLOW_WRITE=1 lalu npx playwright test --project=video <modul>
+      name: 'video',
+      testMatch: 'video/**/*.spec.ts',
+      testIgnore: abaikanUbah,
+      retries: 0,
+      timeout: 15 * 60_000,
+      use: {
+        ...devices['Desktop Chrome'],
+        baseURL: 'https://dev.core-next.asdp.garudakreasi.com',
+        storageState: 'auth.json',
+        timezoneId: 'Asia/Jakarta',
+        viewport: { width: 1366, height: 768 },
+        video: { mode: 'on', size: { width: 1366, height: 768 } },
+        launchOptions: { slowMo: 250 },
         screenshot: 'only-on-failure',
       },
     },
