@@ -181,8 +181,35 @@ async function edit(request: APIRequestContext, headers: Hdr, kode: string, ubah
 
 // Mencari pelabuhan yang punya rute aktif: cabang uji dengan pelabuhan itu ditolak hapus (409)
 let cacheRute: Promise<number | undefined> | undefined;
+/**
+ * (30 Nov 2026) Kandidat pelabuhan diambil dulu dari DATA RUTE yang aktif (cms/route), baru setelah itu daftar ID tetap
+ * PELABUHAN_COBA_RUTE. Dulu hanya ID 1–12 yang dicoba, padahal pelabuhan berrute aktif (mis. LEMBAR) ber-ID lain
+ * → 3 test selalu dilewati "Tidak ketemu pelabuhan yang punya rute aktif".
+ */
+async function kandidatPelabuhanRute(request: APIRequestContext, headers: Hdr): Promise<number[]> {
+  try {
+    // Data rute hanya memuat NAMA pelabuhan (pickup_outlet/dropoff_outlet: {name, city}) → cari ID-nya di cms/outlets
+    const j: any = await baca(await ambil(request, 'cms/route', headers, { page: 1, limit: 200 }));
+    const rows: any[] = j?.result?.content?.[0]?.rows ?? j?.result?.rows ?? j?.data ?? [];
+    const aktif = rows.filter((r) => Number(r?.is_active) === 1 && Number(r?.schedules_active ?? 1) > 0);
+    const nama = [...new Set(aktif.flatMap((r) => [r?.pickup_outlet?.name, r?.dropoff_outlet?.name]).filter(Boolean))].slice(0, 6) as string[];
+    const ids: number[] = [];
+    for (const n of nama) {
+      const o: any = await baca(await ambil(request, 'cms/outlets', headers, { search: n, limit: 20 }));
+      const daftarO: any[] = o?.result?.content?.[0]?.rows ?? o?.result?.rows ?? o?.data ?? [];
+      const id = Number(daftarO.find((x) => String(x?.name ?? '').toUpperCase() === String(n).toUpperCase())?.id);
+      if (Number.isFinite(id) && id > 0) ids.push(id);
+    }
+    return [...new Set(ids)];
+  } catch {
+    return [];
+  }
+}
+
 async function cariPelabuhanRute(request: APIRequestContext, headers: Hdr): Promise<number | undefined> {
-  for (const p of PELABUHAN_COBA_RUTE) {
+  const kandidat = [...new Set([...(await kandidatPelabuhanRute(request, headers)), ...PELABUHAN_COBA_RUTE])];
+  console.log(`Kandidat pelabuhan berrute aktif: ${kandidat.join(', ')}`);
+  for (const p of kandidat) {
     const r = await buat(request, headers, { name: 'AUTO cari rute', port_ids: [p] });
     if (r.status !== 200) { await bersihkan(request, headers); continue; }
     const id = await idKode(request, headers, String(r.data.code));
@@ -606,10 +633,12 @@ test.describe('cabang edit, aktifkan dan nonaktifkan, hapus (MENGUBAH DATA)', ()
 
       const h = await aksi(request, headers, 'delete', [id]);
       console.log(`[hapus, pelabuhan ${p} punya rute aktif] status ${h.status} | message: ${pesanDari(h.b, h.galat).slice(0, 80)}`);
-      console.log(`   errors: ${JSON.stringify(h.b?.errors)?.slice(0, 150)}`);
+      console.log(`   errors: ${JSON.stringify(h.b?.errors)?.slice(0, 150)} | code: ${JSON.stringify(h.b?.code ?? null)}`);
       expect(h.status, 'dokumentasi: ditolak 409').toBe(409);
-      expect.soft(pesanDari(h.b, h.galat), 'kode penolakan').toContain('FCAP-MASTER-IN-USE');
       expect.soft(await cariKode(request, headers, kode), 'cabang tetap ada').toBeDefined();
+      // (30 Nov 2026) Kode penolakan dokumentasi ada di kolom `code` jawaban server, bukan di pesan teks
+      // (dulu test mencari di pesan → salah tempat; terlihat setelah test ini benar-benar jalan).
+      expect.soft(h.b?.code, 'kode penolakan sesuai dokumentasi').toBe('FCAP-MASTER-IN-USE');
     } finally {
       await bersihkan(request, headers);
     }

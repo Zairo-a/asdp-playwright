@@ -215,12 +215,27 @@ export class MasterDataPage {
     const m = await this.bukaMenu(kode);
     const items = (await m.getByRole('menuitem').allInnerTexts()).map((x) => x.trim());
     await this.page.keyboard.press('Escape');
+    // tunggu menu benar-benar tertutup, supaya aksi berikutnya tidak mengklik menu yang sedang menghilang (CB-35, 30 Nov)
+    await expect(this.menu).toBeHidden({ timeout: 5_000 }).catch(() => {});
     return items;
   }
 
+  /**
+   * Buka menu baris lalu klik `item`. Kalau menu sedang dirender ulang (item "terlepas"/tidak stabil),
+   * tutup & buka ulang lalu klik lagi — dulu klik bisa menunggu sampai batas waktu test habis (CB-35, 30 Nov 2026).
+   */
   async aksi(kode: string, item: string | RegExp) {
-    const m = await this.bukaMenu(kode);
-    await m.getByRole('menuitem', typeof item === 'string' ? { name: item, exact: true } : { name: item }).click();
+    const nama = typeof item === 'string' ? { name: item, exact: true } : { name: item };
+    await expect(async () => {
+      const m = await this.bukaMenu(kode);
+      try {
+        await m.getByRole('menuitem', nama).click({ timeout: 4_000 });
+      } catch (e) {
+        await this.page.keyboard.press('Escape').catch(() => {});
+        await expect(this.menu).toBeHidden({ timeout: 3_000 }).catch(() => {});
+        throw e;
+      }
+    }).toPass({ timeout: 30_000 });
   }
 
   /** Klik tombol di alertdialog konfirmasi (mis. "Simpan", "Hapus", "Nonaktifkan", "Batal"). */
