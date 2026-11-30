@@ -111,10 +111,24 @@ class LaporanReporter implements Reporter {
     const kartu = (judul: string, angka: number, kelas: string) =>
       `<div class="kartu ${kelas}"><div class="angka">${angka}</div><div>${judul}</div></div>`;
 
+    // Foto ditanam langsung (base64) supaya laporan tetap menampilkan foto di mana pun dibuka
+    // (panel pratinjau, dikirim lewat chat/email). Link tetap ke file asli untuk memperbesar.
+    const folderHasil = path.join(process.cwd(), 'hasil');
+    const tanam = (src: string) => {
+      try {
+        const isi = fs.readFileSync(path.join(folderHasil, src));
+        const ext = path.extname(src).slice(1).toLowerCase();
+        const mime = ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : `image/${ext || 'png'}`;
+        return `data:${mime};base64,${isi.toString('base64')}`;
+      } catch {
+        return src; // file tidak ditemukan → pakai path biasa
+      }
+    };
+
     const gambarBukti = (b: Baris) =>
       b.bukti.length
         ? `<div class="bukti">${b.bukti
-            .map((src) => `<a href="${esc(src)}" target="_blank" title="Klik untuk memperbesar"><img src="${esc(src)}" alt="Bukti ${esc(src)}"></a>`)
+            .map((src) => `<a href="${esc(src)}" target="_blank" title="Klik untuk memperbesar"><img src="${tanam(src)}" alt="Bukti ${esc(src)}"></a>`)
             .join('')}<div class="bukti-ket">Bukti screenshot (klik untuk memperbesar) — file: hasil/${b.bukti.map(esc).join(', hasil/')}</div></div>`
         : '';
 
