@@ -33,7 +33,7 @@ Setiap video berisi: **Tambah → dampak ke modul lain → Ubah → dampak → H
 Alur video: isi sel kosong (versi **#112**, Rp 12.345) → ubah (versi **#113**, Rp 13.000) → rollback #113 **berhasil**, tetapi rollback itu membuat versi baru **#114** (sel kembali Rp 12.345) → rollback #112 **ditolak**: "Versi tarif yang lebih baru mengubah tarif yang sama… Rollback versi yang lebih baru terlebih dahulu."
 - **Keadaan sekarang (dev):** sel **"Lansia · BISNIS · Water Taxi · ONLINE"** rute **LMB-PGA** berisi **Rp 12.345**. Sebelumnya sel ini kosong.
 - **Tidak bisa dikosongkan lewat layar:** matriks menolak sel dikosongkan, rollback #112 diblokir, dan rollback #114 malah membuat sel jadi Rp 13.000.
-- **Temuan baru (usulan TR-T09):** dua perubahan berturut-turut pada sel yang sama tidak bisa dibatalkan sampai kembali ke keadaan awal, karena setiap rollback membuat versi baru yang memblokir rollback versi sebelumnya.
+- **Temuan baru (usulan TR-T11):** dua perubahan berturut-turut pada sel yang sama tidak bisa dibatalkan sampai kembali ke keadaan awal, karena setiap rollback membuat versi baru yang memblokir rollback versi sebelumnya.
 - **Tindakan:** spec video Tarif Dasar **dikunci** (`test.skip`) agar tidak terulang.
 - **Keputusan Angga (29 Nov 2026):** sel **dibiarkan** berisi Rp 12.345, dan tidak diminta ke dev.
 - **Catatan untuk test lain:** TR-40 (isi sel kosong) mensyaratkan sel ini KOSONG, jadi test itu sekarang akan **berhenti sendiri** di pengecekan awal dan tidak menimpa apa pun. Kalau Tarif Dasar mau diuji lagi, pakai sel kosong lain lewat variabel `TR_SEL`.

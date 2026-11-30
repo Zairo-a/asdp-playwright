@@ -169,13 +169,22 @@ test.describe('Kelas Penumpang — siklus data uji', () => {
   });
 
   test('[Positif] KK-38 Hapus Data → hilang dari daftar', async ({ page }) => {
-    test.skip(!dibuat, 'KK-30 / KK-36 sudah menghapus kelas');
     const p = new KelasPage(page);
-    await p.goto({ search: KODE });
-    const hasil = await p.hapusData(KODE);
+    // 30 Nov 2026: dulu dilewati bila kelas uji sudah ikut terhapus di KK-36 (bug KK-T07).
+    // Sekarang KK-38 menyiapkan kelas uji sendiri bila perlu, supaya aksi Hapus selalu teruji.
+    let kode = KODE;
+    if (!dibuat) {
+      kode = AWALAN + acak(3); // kode baru: kode yang sudah dihapus tidak bisa dipakai lagi (soft delete)
+      await p.goto();
+      await p.tambah({ kode, nama: `QA KELAS ${kode} HAPUS` });
+      test.info().annotations.push({ type: 'info', description: `kelas uji KK-36 sudah terhapus (KK-T07) → KK-38 memakai kelas baru ${kode}` });
+    }
+    await p.goto({ search: kode });
+    const hasil = await p.hapusData(kode);
     expect(hasil).toMatch(/berhasil/i);
-    await p.goto({ search: KODE });
+    await p.goto({ search: kode });
     await expect.poll(() => p.totalData()).toBe(0);
+    dibuat = false;
   });
 });
 

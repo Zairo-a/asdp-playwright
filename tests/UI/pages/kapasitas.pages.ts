@@ -509,6 +509,9 @@ export class DetailKeberangkatanPage extends Base {
     };
   }
   async daftarKategoriBarang() {
+    // Tunggu tabel & barisnya termuat dulu (30 Nov 2026: KB-21 sempat dilewati karena tabel dibaca sebelum data datang)
+    await expect(this.tabelBarang).toBeVisible({ timeout: 30_000 });
+    await expect(this.tabelBarang.locator('tbody tr td:first-child').first()).toBeVisible({ timeout: 15_000 }).catch(() => {});
     return (await this.tabelBarang.locator('tbody tr td:first-child').allInnerTexts()).map((x) => x.trim());
   }
   async isiTarget(kategori: string, nilai: string) {

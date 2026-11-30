@@ -29,6 +29,8 @@ type Baris = {
   no: number; berkas: string; nama: string; jenis: Jenis; status: Status;
   koneksi: boolean; detik: string; temuan: string[]; bukti: string[]; alasanLewat: string;
   pesan: string[]; cetakan: string;
+  /** true = test API (tanpa browser/layar) → tidak mungkin ada screenshot; bukti = cetakan permintaan & jawaban */
+  api: boolean;
 };
 
 class LaporanReporter implements Reporter {
@@ -55,6 +57,34 @@ class LaporanReporter implements Reporter {
       console.log('\nLaporan tidak ditulis: tidak ada test yang dijalankan (mis. --list).\n');
       return;
     }
+
+    const d = new Date();
+    const stempel = `${d.getFullYear()}-${dua(d.getMonth() + 1)}-${dua(d.getDate())}_${dua(d.getHours())}-${dua(d.getMinutes())}-${dua(d.getSeconds())}`;
+
+    /**
+     * (30 Nov 2026) Screenshot test UI yang GAGAL: Playwright menyimpannya di test-results/ (dikosongkan tiap run baru)
+     * → disalin ke hasil/bukti/gagal/ lalu dipakai sebagai bukti di laporan. Mengembalikan path relatif "bukti/gagal/…".
+     */
+    const salinScreenshotGagal = (t: TestCase, no: number) => {
+      const out: string[] = [];
+      const folder = path.join(process.cwd(), 'hasil', 'bukti', 'gagal');
+      const slug = (t.title.match(/\b[A-Z]{2,5}-[A-Z0-9]+\b/)?.[0] ?? `test${no}`).replace(/[^\w-]/g, '');
+      const gagal = t.results.filter((r) => r.status !== 'passed' && r.status !== 'skipped').slice(-1); // percobaan gagal terakhir
+      for (const r of gagal) {
+        r.attachments
+          .filter((a) => a.contentType === 'image/png' && a.path && fs.existsSync(a.path))
+          .slice(0, 2)
+          .forEach((a, k) => {
+            try {
+              fs.mkdirSync(folder, { recursive: true });
+              const nama = `${slug}_${stempel}${k ? `_${k + 1}` : ''}.png`;
+              fs.copyFileSync(a.path!, path.join(folder, nama));
+              out.push(`bukti/gagal/${nama}`);
+            } catch { /* abaikan: laporan tetap ditulis tanpa gambar */ }
+          });
+      }
+      return out;
+    };
 
     const baris: Baris[] = tests.map((t, i) => {
       const jalur = t.titlePath();
@@ -84,6 +114,8 @@ class LaporanReporter implements Reporter {
       const bukti = t.annotations
         .filter((a) => a.type === 'bukti' && a.description)
         .map((a) => (a.description ?? '').replace(/\\/g, '/'));
+      if (hasil === 'unexpected' && bukti.length === 0) bukti.push(...salinScreenshotGagal(t, i + 1));
+      const api = (t.parent.project()?.name ?? '') === 'api';
       const alasanLewat = t.annotations
         .filter((a) => a.type === 'skip')
         .map((a) => a.description ?? '')
@@ -93,7 +125,7 @@ class LaporanReporter implements Reporter {
         no: i + 1, berkas, nama, jenis: jenisDari(nama), status, koneksi,
         detik: ((akhir?.duration ?? 0) / 1000).toFixed(1),
         temuan: temuan.map(bersih), bukti, alasanLewat,
-        pesan, cetakan: bersih((this.cetakan.get(t.id) ?? []).join('').trim()),
+        pesan, cetakan: bersih((this.cetakan.get(t.id) ?? []).join('').trim()), api,
       };
     });
 
@@ -104,9 +136,8 @@ class LaporanReporter implements Reporter {
     const adaTemuan = baris.filter((b) => b.temuan.length > 0);
     const eksplorasi = baris.filter((b) => b.jenis === 'EKSPLORASI' && b.status !== 'DILEWATI');
 
-    const d = new Date();
     const waktu = `${dua(d.getDate())}-${dua(d.getMonth() + 1)}-${d.getFullYear()} ${dua(d.getHours())}:${dua(d.getMinutes())}`;
-    const stempel = `${d.getFullYear()}-${dua(d.getMonth() + 1)}-${dua(d.getDate())}_${dua(d.getHours())}-${dua(d.getMinutes())}-${dua(d.getSeconds())}`;
+    const jumlahApi = baris.filter((b) => b.api).length;
 
     const kartu = (judul: string, angka: number, kelas: string) =>
       `<div class="kartu ${kelas}"><div class="angka">${angka}</div><div>${judul}</div></div>`;
@@ -135,9 +166,10 @@ class LaporanReporter implements Reporter {
     const item = (b: Baris, label: string, kelas: string) => `
       <div class="bug">
         <div class="judul"><span class="lencana ${kelas}">${label}</span> ${esc(b.nama)}</div>
-        <div class="berkas">${esc(b.berkas)} · ${b.jenis}</div>
+        <div class="berkas">${esc(b.berkas)} · ${b.jenis} · ${b.api ? 'TEST API' : 'TEST UI'}</div>
         ${b.temuan.map((x) => `<p class="temuan">${esc(x)}</p>`).join('')}
         ${gambarBukti(b)}
+        ${b.api && !b.bukti.length ? '<div class="api-ket">Test API (tanpa layar) — tidak ada screenshot; buktinya adalah “Cetakan test”: permintaan yang dikirim &amp; jawaban server.</div>' : ''}
         ${b.pesan.map((x) => `<p class="pesan">${esc(x)}</p>`).join('')}
         ${b.cetakan ? `<details open><summary>Cetakan test</summary><pre>${esc(b.cetakan)}</pre></details>` : ''}
       </div>`;
@@ -148,7 +180,7 @@ class LaporanReporter implements Reporter {
     const tabel = baris.map((b) => `
       <tr class="${b.status === 'GAGAL' ? (b.koneksi ? 'koneksi' : 'gagal') : b.status === 'DILEWATI' ? 'lewat' : b.temuan.length ? 'temuanbaris' : 'lulus'}">
         <td>${b.no}</td><td>${esc(b.berkas)}</td><td>${esc(b.nama)}</td>
-        <td>${b.jenis}</td><td>${b.status}${b.koneksi ? ' (koneksi)' : ''}</td><td>${b.detik}</td>
+        <td>${b.jenis}${b.api ? ' · API' : ''}</td><td>${b.status}${b.koneksi ? ' (koneksi)' : ''}</td><td>${b.detik}</td>
       </tr>`).join('');
 
     const html = `<!doctype html>
@@ -169,6 +201,7 @@ class LaporanReporter implements Reporter {
   .temuan{color:#953800;margin:6px 0;white-space:pre-line;line-height:1.5}.pesan{color:#82071e;margin:6px 0;font-family:Consolas,monospace;font-size:13px}
   .bukti{margin:8px 0}.bukti img{max-width:min(100%,900px);border:1px solid #d0d7de;border-radius:6px;display:block;margin:6px 0}
   .bukti-ket{color:#57606a;font-size:12px}
+  .api-ket{background:#ddf4ff;border:1px solid #54aeff;color:#0a3069;border-radius:6px;padding:6px 10px;margin:8px 0;font-size:12px}
   pre{background:#f6f8fa;padding:10px;border-radius:6px;overflow:auto;font-size:12px;white-space:pre-wrap}
   table{border-collapse:collapse;width:100%;font-size:13px;background:#fff}
   th,td{border:1px solid #d0d7de;padding:5px 8px;text-align:left}th{background:#f6f8fa}
@@ -179,7 +212,8 @@ class LaporanReporter implements Reporter {
 <div>${waktu} · ${baris.length} test</div>
 <div class="catatan"><b>Cara membaca:</b> laporan ini hanya menampilkan apa yang diperiksa test. <b>Hijau tidak berarti tidak ada bug.</b>
 Test berjenis EKSPLORASI hanya mencetak isi balasan (${eksplorasi.length} test di run ini), jadi belum menilai sesuai atau tidak.
-Masalah yang hanya terlihat di layar (tombol, tulisan, tata letak) tidak terdeteksi.</div>
+Masalah yang hanya terlihat di layar (tombol, tulisan, tata letak) tidak terdeteksi.
+${jumlahApi ? `<br><b>Screenshot:</b> ${jumlahApi} dari ${baris.length} test di run ini adalah <b>test API</b> (langsung ke server, tanpa membuka layar) → tidak punya screenshot; buktinya berupa cetakan permintaan &amp; jawaban. Test UI punya screenshot bila mencatat temuan atau gagal.` : ''}</div>
 <div class="kartu-baris">
   ${kartu('Total test', baris.length, 'k-total')}
   ${kartu('Lulus', lulus.length, 'k-lulus')}

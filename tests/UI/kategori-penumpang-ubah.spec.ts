@@ -25,7 +25,14 @@ const DATA: DataKategori = {
   pakaiKursi: false, wajibIdentitas: false, // edge: kategori gratis tanpa kursi & tanpa identitas
 };
 let dibuat = false;
-let tampilDiWeb = false; // diisi KG-31: kategori baru tampil di web? (kalau tidak, cek "nonaktif → hilang dari web" tidak bermakna)
+let tampilDiWeb = false;
+/**
+ * 30 Nov 2026 (keputusan Angga): bila rentang usia 71–80 sudah dipakai kategori AKTIF (mis. Lansia 60–∞),
+ * siklus TIDAK dilewati lagi — kategori uji dibuat NONAKTIF (aplikasi mengizinkan, lihat KG-T05), lalu diuji:
+ * tidak tampil di web, Aktifkan harus ditolak karena bentrok, ubah, hapus. Data asli tidak disentuh.
+ */
+let modeNonaktif = false;
+let bentrokDengan = ''; // diisi KG-31: kategori baru tampil di web? (kalau tidak, cek "nonaktif → hilang dari web" tidak bermakna)
 
 async function apiCtx(playwright: any) {
   const u = test.info().project.use as BrowserContextOptions & { baseURL?: string };
@@ -58,11 +65,13 @@ test.describe('Kategori Penumpang — siklus data uji', () => {
     const bentrok = (await barisAPI(page.request, '/passenger-categories'))
       .filter((x) => x.is_active && x.min_age <= 80 && (x.max_age == null || x.max_age >= 71))
       .map((x) => `${x.name} (${x.min_age}–${x.max_age ?? '∞'})`);
-    test.skip(bentrok.length > 0, `Blocked data: rentang usia 71–80 sudah dipakai kategori aktif ${bentrok.join(', ')}`);
+    modeNonaktif = bentrok.length > 0;
+    bentrokDengan = bentrok.join(', ');
+    if (modeNonaktif) test.info().annotations.push({ type: 'info', description: `Rentang 71–80 dipakai kategori aktif ${bentrokDengan} → kategori uji dibuat NONAKTIF` });
     const p = new KategoriPage(page);
     await p.goto();
     const awal = await p.totalData();
-    await p.tambah(DATA);
+    await p.tambah(modeNonaktif ? { ...DATA, aktif: false } : DATA);
     dibuat = true;
     await expect.poll(async () => { await p.goto(); return p.totalData(); }).toBe(awal + 1);
     await p.goto({ search: KODE });
@@ -73,12 +82,18 @@ test.describe('Kategori Penumpang — siklus data uji', () => {
     expect(r['Usia Min']).toBe('71');
     expect(r['Usia Maks']).toBe('80');
     expect(r['Pakai Kursi / Kuota']).not.toBe('Ya');
-    expect(r.Status).toBe('Aktif');
+    expect(r.Status).toBe(modeNonaktif ? 'Nonaktif' : 'Aktif');
   });
 
   test('[Dampak] KG-31 kategori baru (Aktif) tampil di pilihan "Penumpang" web', async ({ page, browser }) => {
     test.skip(!dibuat, 'KG-30 gagal');
     test.setTimeout(300_000); // menunggu sinkron CMS → web
+    if (modeNonaktif) {
+      // kategori Nonaktif = "tidak bisa dipilih saat pesan" → TIDAK boleh tampil di web
+      const ada = await diWeb(browser, NAMA, false);
+      expect(ada, 'kategori Nonaktif tidak boleh tampil di pilihan penumpang web').toBe(false);
+      return;
+    }
     const ada = await diWeb(browser, NAMA, true);
     tampilDiWeb = ada;
     await cekTemuan(page, {
@@ -141,6 +156,26 @@ test.describe('Kategori Penumpang — siklus data uji', () => {
     test.skip(!dibuat, 'KG-30 gagal');
     test.setTimeout(300_000); // menunggu sinkron CMS → web
     const p = new KategoriPage(page);
+    if (modeNonaktif) {
+      // Negatif: kategori uji Nonaktif (71–85) bentrok dengan ${bentrokDengan} → Aktifkan harus ditolak
+      await p.goto({ search: KODE });
+      await p.aksi(KODE, 'Aktifkan');
+      if (await p.konfirmasi.waitFor({ state: 'visible', timeout: 3_000 }).then(() => true, () => false)) await p.konfirmasiKlik(/^(Aktifkan|Ya.*)$/);
+      const t = p.toast.first();
+      const toast = await t.waitFor({ state: 'visible', timeout: 15_000 }).then(async () => (await t.innerText()).replace(/\s+/g, ' ').trim(), () => '(tidak ada pesan)');
+      await p.goto({ search: KODE });
+      const status = (await p.semuaBaris()).find((x) => x.Kode === KODE)?.Status;
+      if (status === 'Aktif') await p.ubahStatus(KODE, false); // pengaman: jangan biarkan kategori bentrok aktif
+      await cekTemuan(page, {
+        id: 'KG-T24',
+        judul: 'Kategori penumpang yang rentang usianya bentrok dengan kategori aktif lain bisa diaktifkan',
+        langkah: [`Kategori Penumpang → ${KODE} (usia 71–85, Nonaktif)`, '⋯ → Aktifkan'],
+        ekspektasi: `Ditolak: rentang usia bentrok dengan ${bentrokDengan}; status tetap Nonaktif`,
+        aktual: `Toast "${toast}"; status menjadi ${status} (dinonaktifkan lagi oleh test bila sempat Aktif)`,
+        cek: async () => expect(status).toBe('Nonaktif'),
+      });
+      return;
+    }
     await p.goto({ search: KODE });
     await p.ubahStatus(KODE, false);
     await p.goto({ search: KODE });
@@ -165,6 +200,14 @@ test.describe('Kategori Penumpang — siklus data uji', () => {
     test.skip(!dibuat, 'KG-30 gagal');
     test.setTimeout(300_000); // menunggu sinkron CMS → web
     const p = new KategoriPage(page);
+    if (modeNonaktif) {
+      // setelah Aktifkan ditolak (KG-34) → status tetap Nonaktif, menu tetap menawarkan "Aktifkan", tidak ada di web
+      await p.goto({ search: KODE });
+      expect((await p.semuaBaris()).find((x) => x.Kode === KODE)?.Status).toBe('Nonaktif');
+      expect(await p.daftarAksi(KODE)).toContain('Aktifkan');
+      expect(await diWeb(browser, NAMA_BARU, false), 'kategori Nonaktif tidak tampil di web').toBe(false);
+      return;
+    }
     await p.goto({ search: KODE });
     await p.ubahStatus(KODE, true);
     await p.goto({ search: KODE });
