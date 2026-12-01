@@ -2,7 +2,7 @@
 
 Setiap video berisi: **Tambah → dampak ke modul lain → Ubah → dampak → Hapus → dampak**, dengan keterangan langkah di layar dan sorotan kotak merah.
 - **Lokasi video:** `hasil/video/<modul>-alur-positif.webm` (tidak ikut Git; putar di Chrome atau VLC).
-- **Rekam ulang:** klik `jalankan-video.bat` (semua modul), atau jalankan `jalankan-video.bat <modul>` dari Command Prompt.
+- **Rekam ulang:** klik `bat/Lainnya/jalankan-video.bat` (semua modul), atau jalankan `bat/Lainnya/jalankan-video.bat <modul>` dari Command Prompt.
 - **Data uji:** semuanya dihapus lagi. Pindai sesudah run: sisa data 0 di semua modul.
 
 | # | Modul | Dampak yang ditunjukkan | Hasil |
@@ -59,4 +59,4 @@ Semua memakai keberangkatan uji **LMB-PGA-2100 · 2 Mei 2027** (kecuali SKPT & T
 | `tests/video/pages/narasi.ts` | keterangan langkah, sorotan, kartu pembuka/penutup, simpan video |
 | `tests/video/pages/alur.ts` | kerangka alur bersama + cek dampak (form Kapal, Ubah kapal per langkah, Penjadwalan) |
 | `tests/video/*-alur-ubah.spec.ts` | 21 skenario video + 1 dikunci (Tarif Dasar) (butuh `ALLOW_WRITE=1`) |
-| `jalankan-video.bat` | login ulang → rekam → buka folder video |
+| `bat/Lainnya/jalankan-video.bat` | login ulang → rekam → buka folder video |

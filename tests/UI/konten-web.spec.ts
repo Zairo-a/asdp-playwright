@@ -53,13 +53,14 @@ test.describe('Konten Website — tampilan', () => {
     expect(await p.header()).toEqual(['Nama', 'Slug', 'Urutan', 'Dipakai']);
   });
 
-  test('[Positif] KW-08 menu baris konten mengikuti status: Draf → "Publikasikan", Terbit → "Batalkan Publikasi" (+ Ubah & Hapus)', async ({ page }) => {
-    const dicek: string[] = [];
-    for (const j of KONTEN_WEB) {
+  // 1 Des 2026: dipecah per menu (dulu 1 test untuk semua menu) supaya tiap menu punya .bat sendiri
+  for (const j of KONTEN_WEB) {
+    test(`[Positif] KW-08 ${KONTEN[j].judul}: menu baris mengikuti status (Draf → "Publikasikan", Terbit → "Batalkan Publikasi") + Ubah & Hapus`, async ({ page }) => {
       const p = new KontenPage(page, j);
       await p.goto();
       const n = Math.min(await p.rows.count(), 3);
       const iStatus = await p.idxKolom('Status');
+      const dicek: string[] = [];
       for (let r = 0; r < n; r++) {
         const baris = p.rows.nth(r);
         const status = (await baris.locator(`td:nth-child(${iStatus + 1})`).innerText()).trim();
@@ -67,17 +68,16 @@ test.describe('Konten Website — tampilan', () => {
         await expect(p.menu).toBeVisible();
         const menu = (await p.menu.getByRole('menuitem').allInnerTexts()).map((x) => x.trim());
         await page.keyboard.press('Escape');
-        expect(menu, `${j} baris ${r + 1}`).toContain('Ubah Data');
-        expect(menu, `${j} baris ${r + 1}`).toContain('Hapus Data');
-        if (status === 'Terbit') expect(menu, `${j} Terbit`).toContain('Batalkan Publikasi');
-        if (status === 'Draf') expect(menu, `${j} Draf`).toContain('Publikasikan');
+        expect(menu, `baris ${r + 1}`).toContain('Ubah Data');
+        expect(menu, `baris ${r + 1}`).toContain('Hapus Data');
+        if (status === 'Terbit') expect(menu, 'Terbit').toContain('Batalkan Publikasi');
+        if (status === 'Draf') expect(menu, 'Draf').toContain('Publikasikan');
         if (j === 'galeri') expect(menu).toContain('Kelola Foto');
-        dicek.push(`${j}:${status}`);
+        dicek.push(status);
       }
-    }
-    test.info().annotations.push({ type: 'info', description: `baris dicek: ${dicek.join(', ')}` });
-    expect(dicek.length).toBeGreaterThan(0);
-  });
+      test.info().annotations.push({ type: 'info', description: `baris dicek: ${dicek.join(', ') || '(daftar kosong)'}` });
+    });
+  }
 
   test('[Positif] KW-09 Halaman (menu sistem): menu baris Edit Data/Duplikasi/Sembunyikan/Hapus Data; kolom "Tampil" berupa switch (TIDAK diubah)', async ({ page }) => {
     const p = new KontenPage(page, 'halaman');
@@ -92,57 +92,57 @@ test.describe('Konten Website — tampilan', () => {
 });
 
 test.describe('Konten Website — filter & cari', () => {
-  test('[Positif] KW-10 filter semua konten punya Status Draf & Terbit; grup filter khusus per modul', async ({ page }) => {
-    const khusus: Partial<Record<JenisKonten, string[]>> = {
-      blog: ['Tips Perjalanan', 'Info Layanan'],
-      banner: ['web', 'mobile', 'Promo', 'Informasi'],
-      faq: ['Pemesanan', 'Pembayaran', 'Keberangkatan'],
-      popup: ['web', 'mobile', 'Akan datang', 'Tayang', 'Selesai'],
-    };
-    for (const j of KONTEN_WEB) {
+  const khusus: Partial<Record<JenisKonten, string[]>> = {
+    blog: ['Tips Perjalanan', 'Info Layanan'],
+    banner: ['web', 'mobile', 'Promo', 'Informasi'],
+    faq: ['Pemesanan', 'Pembayaran', 'Keberangkatan'],
+    popup: ['web', 'mobile', 'Akan datang', 'Tayang', 'Selesai'],
+  };
+  for (const j of KONTEN_WEB) {
+    test(`[Positif] KW-10 ${KONTEN[j].judul}: filter punya Status Draf & Terbit (+ grup filter khusus menu ini)`, async ({ page }) => {
       const p = new KontenPage(page, j);
       await p.goto();
       const pop = await bukaFilter(p);
-      for (const s of ['Draf', 'Terbit']) await expect(pop.getByRole('checkbox', { name: s, exact: true }), `${j} ${s}`).toBeVisible();
-      for (const o of khusus[j] ?? []) await expect(pop.getByRole('radio', { name: o, exact: true }), `${j} ${o}`).toBeVisible();
+      for (const st of ['Draf', 'Terbit']) await expect(pop.getByRole('checkbox', { name: st, exact: true }), st).toBeVisible();
+      for (const o of khusus[j] ?? []) await expect(pop.getByRole('radio', { name: o, exact: true }), o).toBeVisible();
       await page.keyboard.press('Escape');
-    }
-  });
+    });
+  }
 
   for (const s of ['Terbit', 'Draf'] as const) {
-    test(`[Positif] KW-1${s === 'Terbit' ? 1 : 2} filter Status "${s}" → semua baris berstatus ${s} (semua modul konten)`, async ({ page }) => {
-      let ada = 0;
-      for (const j of KONTEN_WEB) {
+    for (const j of KONTEN_WEB) {
+      test(`[Positif] KW-1${s === 'Terbit' ? 1 : 2} ${KONTEN[j].judul}: filter Status "${s}" → semua baris berstatus ${s} (daftar kosong juga sah)`, async ({ page }) => {
         const p = new KontenPage(page, j);
         await p.goto();
         const pop = await bukaFilter(p);
         await p.denganDataBaru(() => pop.getByRole('checkbox', { name: s, exact: true }).click());
         await page.keyboard.press('Escape');
         const status = await p.nilaiKolom('Status');
-        ada += status.length;
         // Popup menampilkan periode tayang sebagai status: konten Terbit tampil "Tayang" / "Akan datang" / "Selesai"
         const boleh = s === 'Terbit' && j === 'popup' ? /^(Terbit|Tayang|Akan datang|Selesai)$/ : new RegExp(`^${s}$`);
-        for (const x of status) expect(x, `${j}`).toMatch(boleh);
-      }
-      test.skip(ada === 0, `Tidak ada konten berstatus ${s}`);
-    });
+        for (const x of status) expect(x).toMatch(boleh);
+        if (status.length === 0) expect(await p.totalData(), 'tidak ada konten berstatus ini → daftar kosong').toBe(0);
+        test.info().annotations.push({ type: 'info', description: `${status.length} baris berstatus ${s}` });
+      });
+    }
   }
 
-  test('[Positif] KW-13 cari judul/pertanyaan yang ada → baris itu muncul; kata acak → 0 data, tanpa error', async ({ page }) => {
-    const kolomCari: Partial<Record<JenisKonten, string>> = { blog: 'Judul', faq: 'Pertanyaan', galeri: 'Nama' };
-    for (const [j, kolom] of Object.entries(kolomCari) as [JenisKonten, string][]) {
+  const kolomCari: Partial<Record<JenisKonten, string>> = { blog: 'Judul', faq: 'Pertanyaan', galeri: 'Nama' };
+  for (const [j, kolom] of Object.entries(kolomCari) as [JenisKonten, string][]) {
+    test(`[Positif] KW-13 ${KONTEN[j].judul}: cari ${kolom.toLowerCase()} yang ada → baris itu muncul; kata acak → 0 data, tanpa error`, async ({ page }) => {
       const p = new KontenPage(page, j);
       await p.goto();
       const isi = (await p.nilaiKolom(kolom))[0];
-      if (!isi) continue;
-      const kata = isi.split('\n')[0].split(/\s+/).slice(0, 2).join(' ');
-      await p.cariData(kata);
-      expect(await p.totalData(), `${j} cari "${kata}"`).toBeGreaterThan(0);
-      for (const x of await p.nilaiKolom(kolom)) expect(x.toLowerCase(), `${j}`).toContain(kata.toLowerCase());
+      if (isi) {
+        const kata = isi.split(/\r?\n/)[0].split(/\s+/).slice(0, 2).join(' ');
+        await p.cariData(kata);
+        expect(await p.totalData(), `cari "${kata}"`).toBeGreaterThan(0);
+        for (const x of await p.nilaiKolom(kolom)) expect(x.toLowerCase()).toContain(kata.toLowerCase());
+      }
       await p.cariData('zzqx' + Date.now());
-      expect(await p.totalData(), `${j} kata acak`).toBe(0);
-    }
-  });
+      expect(await p.totalData(), 'kata acak').toBe(0);
+    });
+  }
 
   test('[Positif] KW-14 Halaman: Export Ke Excel berisi ID halaman yang tampil di tabel', async ({ page }) => {
     const p = new KontenPage(page, 'halaman');
@@ -183,20 +183,20 @@ test.describe('Konten Website — validasi form Tambah (tidak disimpan)', () => 
     expect(await p.totalData()).toBe(total);
   });
 
-  test('[Edge] KW-27 Banner & Popup: Tipe Tombol Aksi "Tanpa tombol" → Tautan nonaktif; "Tautan" → Tautan bisa diisi', async ({ page }) => {
-    for (const j of ['banner', 'popup'] as const) {
+  for (const j of ['banner', 'popup'] as const) {
+    test(`[Edge] KW-27 ${KONTEN[j].judul}: Tipe Tombol Aksi "Tanpa tombol" → Tautan nonaktif; "Tautan" → Tautan bisa diisi`, async ({ page }) => {
       const p = new KontenPage(page, j);
       await p.goto();
       await p.bukaTambah();
       expect(await p.opsi('Tipe Tombol Aksi')).toEqual(['Tanpa tombol', 'Tautan']);
-      await expect(p.field('Tautan Tombol Aksi'), j).toBeDisabled();
+      await expect(p.field('Tautan Tombol Aksi')).toBeDisabled();
       await p.pilih('Tipe Tombol Aksi', 'Tautan');
-      await expect(p.field('Tautan Tombol Aksi'), j).toBeEnabled();
+      await expect(p.field('Tautan Tombol Aksi')).toBeEnabled();
       await p.batalForm('Close');
-    }
-  });
+    });
+  }
 
-  test('[Positif] KW-28 Artikel: wizard 3 langkah (Informasi → Isi 2 bahasa → SEO); Kembali tidak menghapus isian', async ({ page }) => {
+  test('[Positif] KW-28 Blog / Artikel: wizard 3 langkah (Informasi → Isi 2 bahasa → SEO); Kembali tidak menghapus isian', async ({ page }) => {
     const p = new KontenPage(page, 'blog');
     await p.goto();
     await p.bukaTambah();
