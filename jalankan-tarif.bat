@@ -1,7 +1,8 @@
 @echo off
 REM ============================================================
-REM  Jalankan test TARIF (Fase 1: Tarif Dasar ^& Riwayat)
-REM   Isi: matriks Tarif Dasar LMB-PGA, validasi sel, Riwayat. Ubah: 1 sel kosong diisi lalu di-Rollback. Dampak: master kategori/kelas/golongan, harga web.
+REM  Jalankan SEMUA test TARIF sekaligus (semua file berawalan "tarif"):
+REM   Tarif Dasar ^& Riwayat, Komponen Tarif/Pajak/Grup, Markup/Voucher/Promo.
+REM   Per modul: jalankan-tarif-dasar.bat, jalankan-riwayat-tarif.bat, jalankan-tarif-komponen.bat, jalankan-tarif-promo.bat
 REM  1) Login ulang otomatis -> sesi baru disimpan ke auth.json
 REM  2) Test read-only, lalu test ubah data QA (dengan pembersihan otomatis)
 REM  3) Buka laporan
@@ -20,7 +21,7 @@ if errorlevel 1 (
 )
 
 echo.
-echo [2/3] Menjalankan test TARIF...
+echo [2/3] Menjalankan SEMUA test TARIF...
 call npx playwright test --project=ui "UI.tarif"
 
 echo.
