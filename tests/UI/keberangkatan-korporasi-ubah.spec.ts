@@ -104,8 +104,7 @@ test.describe('Keberangkatan — Alokasi Korporasi (ubah data + restore)', () =>
     try {
       await d.isiMitra(DATA.kelas, String(mitra));
       await d.isiKorporasi(DATA.kelas, String(korp));
-      await d.simpanAlokasi();
-      await expect(d.toast.filter({ hasText: /Gagal|berhasil/ }).first()).toBeVisible();
+      await d.simpanAtauTolak();
       await d.reloadAlokasi();
       const m = Number(await d.inputMitra(DATA.kelas).inputValue());
       const k = Number(await d.inputKorporasi(DATA.kelas).inputValue());
@@ -145,8 +144,7 @@ test.describe('Keberangkatan — Alokasi Korporasi (ubah data + restore)', () =>
     try {
       await d.isiMitra(DATA.kelas, String(mitra));
       await d.isiKorporasi(DATA.kelas, String(korp));
-      await d.simpanAlokasi();
-      await expect(d.toast.filter({ hasText: /Gagal|berhasil/ }).first()).toBeVisible();
+      await d.simpanAtauTolak();
       await d.reloadAlokasi();
       const m = Number(await d.inputMitra(DATA.kelas).inputValue());
       const k = Number(await d.inputKorporasi(DATA.kelas).inputValue());

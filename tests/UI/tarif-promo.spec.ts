@@ -92,7 +92,14 @@ test.describe('Voucher — tampilan & form', () => {
     await buka(page, '/voucher');
     const h = (await main(page).locator('thead th').allInnerTexts()).map((x) => x.trim()).filter((x) => x && x !== 'Aksi');
     expect(h).toEqual(expect.arrayContaining(['Kode', 'Periode Keberangkatan', 'Periode Aktif', 'Tipe', 'Nilai Voucher', 'Maks Diskon', 'Kuota', 'Status', 'Aktivasi']));
-    await main(page).getByRole('tab', { name: 'Campaign' }).click();
+    // 1 Des 2026: halaman Voucher dirombak — tab List Voucher/Campaign sudah tidak ada (satu tabel saja)
+    const tabCampaign = main(page).getByRole('tab', { name: 'Campaign' });
+    if (!(await tabCampaign.count())) {
+      for (const b of ['Filter', 'Tampilan', 'Export Ke Excel', 'Tambah']) await expect(main(page).getByRole('button', { name: b, exact: true }).first()).toBeVisible();
+      console.log(`[INFO] VC-01 kolom: ${h.join(' | ')}`);
+      return;
+    }
+    await tabCampaign.click();
     // Perbaikan 26 Nov: dulu bergantung pada campaign contoh "VOUCHER NEW USER WL" (sudah dihapus di dev) → selalu dilewati.
     const r = main(page).locator('tbody tr').filter({ has: page.getByRole('button', { name: 'Buka menu' }) }).first();
     const ada = await r.waitFor({ state: 'visible', timeout: 15_000 }).then(() => true, () => false);

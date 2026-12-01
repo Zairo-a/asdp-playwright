@@ -80,8 +80,7 @@ test.describe('Keberangkatan — Alokasi Kendaraan (ubah data + restore)', () =>
     const kuota = (await d.golongan(G_KECIL)).unit;
     try {
       await d.isiMitraGol(G_KECIL, String(kuota + 2));
-      await d.simpanAlokasi();
-      await expect(d.toast.filter({ hasText: /Gagal|berhasil/ }).first()).toBeVisible();
+      await d.simpanAtauTolak();
       await d.page.reload();
       await d.tungguTermuat();
       await d.bukaTab('Alokasi');
@@ -99,8 +98,8 @@ test.describe('Keberangkatan — Alokasi Kendaraan (ubah data + restore)', () =>
     const kuotaOp = await d.kuotaOperasionalSUP();
     try {
       await d.isiKuotaGol(G_BESAR, String(x.unit + Math.ceil(kuotaOp / x.supPerUnit)));
-      await d.simpanAlokasi();
-      await d.expectToast('Gagal menyimpan alokasi');
+      const tolak = await d.simpanAtauTolak();
+      expect(tolak.layar || /Gagal menyimpan alokasi/.test(tolak.pesan), `harus ditolak: ${tolak.pesan}`).toBe(true);
       await d.page.reload();
       await d.tungguTermuat();
       await d.bukaTab('Alokasi');

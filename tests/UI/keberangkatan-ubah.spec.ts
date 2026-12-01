@@ -203,8 +203,8 @@ test.describe('Keberangkatan & Alokasi — ubah data (dengan restore)', () => {
     const kuota = await d.kuotaKelas(DATA.kelas);
     try {
       await d.isiMitra(DATA.kelas, String(kuota + 5));
-      await d.simpanAlokasi();
-      await d.expectToast('Gagal menyimpan alokasi');
+      const tolak = await d.simpanAtauTolak();
+      expect(tolak.layar || /Gagal menyimpan alokasi/.test(tolak.pesan), `harus ditolak: ${tolak.pesan}`).toBe(true);
       await d.page.reload();
       await d.bukaTab('Alokasi');
       await expect(d.inputMitra(DATA.kelas)).toHaveValue(awal);
@@ -233,11 +233,10 @@ test.describe('Keberangkatan & Alokasi — ubah data (dengan restore)', () => {
     const awal = await d.inputMitra(DATA.kelas).inputValue();
     try {
       await d.isiMitra(DATA.kelas, String((await d.kuotaKelas(DATA.kelas)) + 5));
-      await d.simpanAlokasi();
-      const t = d.toast.filter({ hasText: 'Gagal menyimpan alokasi' }).first();
-      await expect(t).toBeVisible();
-      // Simpan teksnya segera — toast hilang sendiri setelah beberapa detik
-      const pesan = (await t.innerText()).replace(/\n/g, ' / ');
+      // 1 Des 2026: penolakan sekarang bisa di layar (Simpan nonaktif + pesan merah) atau toast server
+      const r = await d.simpanAtauTolak();
+      const pesan = r.pesan || '(tidak ada pesan)';
+      const t = r.layar ? d.main.getByText(/melebihi/i).first() : d.toast.first();
       await cekTemuan(d.page, {
         id: 'KA-U12',
         judul: 'Pesan gagal simpan alokasi berupa kode teknis',
@@ -247,7 +246,7 @@ test.describe('Keberangkatan & Alokasi — ubah data (dengan restore)', () => {
           'Klik Simpan',
         ],
         ekspektasi: 'Pesan yang mudah dipahami, mis. "Alokasi melebihi kuota kelas REGULER (maks. 8)"',
-        aktual: `Toast menampilkan "${pesan}"`,
+        aktual: `${r.layar ? 'Pesan di layar (Simpan nonaktif)' : 'Toast'}: "${pesan}"`,
         cek: async () => expect(pesan).not.toMatch(/FCAP-[A-Z-]+/),
         fokus: t,
       });

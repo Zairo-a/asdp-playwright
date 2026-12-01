@@ -667,6 +667,22 @@ export class DetailKeberangkatanPage extends Base {
   async simpanAlokasi() {
     await this.btnSimpan.click();
   }
+  /**
+   * Untuk test NEGATIF (melebihi kuota dll). Sejak 1 Des 2026 CMS menolak di layar: tombol Simpan NONAKTIF +
+   * pesan merah ("Alokasi melebihi kuota kelas: …"). Bila Simpan masih aktif → klik & baca toast (penolakan server).
+   * Mengembalikan { layar: true/false, pesan }.
+   */
+  async simpanAtauTolak(): Promise<{ layar: boolean; pesan: string }> {
+    await this.page.waitForTimeout(500);
+    if (await this.btnSimpan.isDisabled()) {
+      const t = await this.main.getByText(/melebihi|tidak boleh|harus|wajib/i).first().innerText().catch(() => '');
+      return { layar: true, pesan: t.replace(/\s+/g, ' ').trim() };
+    }
+    const n = await this.toast.count();
+    await this.btnSimpan.click();
+    const t = await this.toast.nth(n).innerText({ timeout: 15_000 }).catch(() => '');
+    return { layar: false, pesan: t.replace(/\s+/g, ' ').trim() };
+  }
 }
 
 /* ------------------------------------------------------------------ */

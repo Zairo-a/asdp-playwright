@@ -76,13 +76,37 @@ test.describe('Aturan Harga — daftar', () => {
     const p = new AturanHargaPage(page);
     await p.goto();
     test.skip((await p.totalData()) === 0, 'Belum ada aturan');
-    await p.rows.first().getByRole('button', { name: 'Buka menu' }).click();
+    // 1 Des 2026: menu dinilai SESUAI STATUS tiap baris (baris pertama bisa "Berakhir" → wajar tanpa Nonaktifkan)
     const menu = page.getByRole('menu');
-    await expect(menu).toBeVisible();
-    const items = (await menu.getByRole('menuitem').allInnerTexts()).map((x) => x.trim());
-    await page.keyboard.press('Escape');
-    expect(items).toEqual(expect.arrayContaining(['Ubah']));
-    expect(items.some((x) => /Nonaktifkan|Aktifkan/.test(x))).toBe(true);
+    const perStatus: Record<string, string[]> = {};
+    const n = Math.min(await p.rows.count(), 10);
+    for (let i = 0; i < n; i++) {
+      const baris = p.rows.nth(i);
+      const status = ((await baris.locator('td').last().innerText().catch(() => '')) || (await baris.innerText())).replace(/\s+/g, ' ').trim();
+      const st = (status.match(/Aktif|Nonaktif|Menunggu|Berakhir|Ditolak|Terjadwal|Draf/i)?.[0] ?? status).toLowerCase();
+      if (perStatus[st]) continue;
+      await baris.getByRole('button', { name: 'Buka menu' }).click();
+      await expect(menu).toBeVisible();
+      perStatus[st] = (await menu.getByRole('menuitem').allInnerTexts()).map((x) => x.trim());
+      await page.keyboard.press('Escape');
+      await expect(menu).toBeHidden();
+    }
+    console.log(`[INFO] AH-07 menu per status: ${JSON.stringify(perStatus)}`);
+    for (const [st, items] of Object.entries(perStatus)) {
+      expect(items.length, `menu baris berstatus ${st} tidak kosong`).toBeGreaterThan(0);
+      if (st === 'aktif') expect(items.some((x) => /Nonaktifkan/.test(x)), 'aturan Aktif bisa dinonaktifkan').toBe(true);
+      if (st === 'nonaktif') expect(items.some((x) => /Aktifkan/.test(x)), 'aturan Nonaktif bisa diaktifkan').toBe(true);
+      if (st === 'aktif' || st === 'menunggu') expect(items, `menu ${st} punya Ubah`).toEqual(expect.arrayContaining(['Ubah']));
+    }
+    const salah = Object.entries(perStatus).filter(([st, items]) => st !== 'menunggu' && items.some((x) => /^(Setujui|Tolak)$/.test(x))).map(([st]) => st);
+    await cekTemuan(page, {
+      id: 'AH-T08',
+      judul: 'Menu Setujui/Tolak muncul juga pada aturan yang tidak menunggu persetujuan (Berakhir/Ditolak)',
+      langkah: ['Manajemen Tarif → Aturan Harga', 'Klik ⋯ pada aturan berstatus Berakhir / Ditolak'],
+      ekspektasi: 'Setujui/Tolak hanya ada pada aturan berstatus Menunggu',
+      aktual: `Menu per status: ${Object.entries(perStatus).map(([st, it]) => `${st}: ${it.join(', ')}`).join(' | ')}`,
+      cek: async () => expect(salah).toEqual([]),
+    });
   });
 
   test('[Positif] AH-08 Ubah aturan yang ada → Kode terkunci, data terisi; ditutup tanpa mengajukan', async ({ page }) => {

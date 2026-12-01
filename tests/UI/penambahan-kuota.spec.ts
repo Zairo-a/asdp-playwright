@@ -61,8 +61,10 @@ test.describe('Penambahan Kuota', () => {
     await page.getByRole('button', { name: /Tambah|Ajukan/ }).first().click();
     const form = page.locator('[data-slot="dialog-content"][data-state="open"]:visible, [data-slot="sheet-content"][data-state="open"]:visible');
     await expect(form).toBeVisible();
-    await form.getByRole('button', { name: /^(Simpan|Ajukan|Berikutnya|Kirim)/ }).last().click();
-    await expect(form.getByRole('alert').first()).toBeVisible();
+    // 1 Des 2026: form jadi wizard 3 langkah (Penumpang → Kendaraan → Ringkasan); tombol lanjut "Lanjut: Kendaraan"
+    await form.getByRole('button', { name: /^(Simpan|Ajukan|Berikutnya|Kirim|Lanjut)/ }).last().click();
+    await expect(form.getByRole('alert').first().or(form.getByText(/wajib/i).first())).toBeVisible();
+    console.log(`[INFO] KQ-04 pesan: ${(await form.getByText(/wajib/i).allInnerTexts()).join(' / ')}`);
     await form.getByRole('button', { name: 'Close' }).click();
   });
 

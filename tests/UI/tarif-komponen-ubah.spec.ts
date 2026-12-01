@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { PajakPage, KomponenPage, GrupKomponenPage, bersihkanTarifQA, barisTarifAPI, unik } from './pages/tarif-komponen.pages';
 import { AturanHargaPage, hariDepan } from './pages/aturan-harga.pages';
 import { cekTemuan } from './pages/kapasitas.pages';
+import { RiwayatTarifPage } from './pages/tarif.pages';
 
 /**
  * TARIF FASE 2 — UJI AKSI PAJAK, KOMPONEN, GRUP (butuh ALLOW_WRITE=1) — DISETUJUI USER 25 Nov 2026
@@ -33,7 +34,8 @@ async function bersihkan(playwright: any) {
   const req = await playwright.request.newContext({ baseURL: u.baseURL, storageState: u.storageState });
   try {
     let sisa = 0;
-    for (const aw of ['QAPJ', 'QA_KM', 'QA_GR']) sisa += await bersihkanTarifQA(req, aw);
+    // urutan penting: grup → komponen → pajak (pajak yang masih dipakai komponen tidak bisa dihapus)
+    for (const aw of ['QA_GR', 'QA_KM', 'QAPJ']) sisa += await bersihkanTarifQA(req, aw);
     if (sisa) console.log(`[PERINGATAN] ${sisa} data uji tarif QA belum terhapus`);
   } finally { await req.dispose(); }
 }
@@ -133,7 +135,7 @@ test.describe('Pajak — negatif & aksi', () => {
     const p = new PajakPage(page);
     await p.goto({ search: PJ });
     await p.bukaUbah(PJ);
-    await expect(p.kode).toBeDisabled();
+    // 1 Des 2026: "kode terkunci walau belum dipakai komponen" adalah reject Notion → dinilai di PJ-T08, bukan dipaksa di sini
     await p.nama.fill(PJ_NAMA + ' diubah');
     expect(await p.simpan()).toMatch(/berhasil/i);
     await p.goto({ search: PJ });
@@ -208,6 +210,143 @@ test.describe('Pajak — negatif & aksi', () => {
     if (await v.isVisible()) await v.getByRole('button', { name: 'Batal' }).click().catch(() => {});
     await p.tutup().catch(() => {});
     expect(nonaktif || !lolos, 'versi berlaku hari ini harus ditolak ("Paling cepat besok")').toBe(true);
+  });
+
+  /* ---- 1 Des 2026: retest reject Notion "FRT : Pajak PPH" (pajak uji QAPJ, Antarctica, "Dicatat saja") ---- */
+  /** Tambah versi tarif terjadwal `tarif`% berlaku H+`hari` → kembalikan { diterima, pesan }. Dialog ditutup bila ditolak. */
+  async function tambahVersi(page: Page, p: PajakPage, tarif: string, hari: number) {
+    await p.form.getByRole('button', { name: '+ Versi tarif baru' }).click();
+    const v = page.getByRole('dialog', { name: 'Versi Tarif Baru' });
+    await expect(v).toBeVisible();
+    await v.getByRole('textbox', { name: 'Tarif (%)' }).fill(tarif);
+    await p.pilihTanggal(v.getByRole('button', { name: 'Berlaku dari' }), hariDepan(hari));
+    const toastAwal = await p.toast.count();
+    await v.getByRole('button', { name: 'Simpan', exact: true }).click();
+    if (await p.konfirmasi.waitFor({ state: 'visible', timeout: 3_000 }).then(() => true, () => false)) await p.konfirmasi.getByRole('button', { name: /^(Simpan|Ya.*)$/ }).last().click();
+    // tangkap toast begitu muncul (toast cepat hilang), lalu baru cek dialog tertutup atau tidak
+    const toast = await p.toast.nth(toastAwal).innerText({ timeout: 8_000 }).catch(() => '');
+    const diterima = await v.waitFor({ state: 'hidden', timeout: 5_000 }).then(() => true, () => false);
+    const pesan = diterima ? '' : [(await v.getByRole('alert').allInnerTexts().catch(() => [])).join(' / '), toast].filter(Boolean).join(' | ').replace(/\s+/g, ' ');
+    if (!diterima) await v.getByRole('button', { name: 'Batal' }).click({ timeout: 5_000 }).catch(() => {});
+    return { diterima, pesan };
+  }
+  const labelVersi = async (p: PajakPage) => (await p.tabelVersi.locator('tbody tr').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim());
+
+  test('[Temuan] PJ-T07 versi baru DI ANTARA dua versi seharusnya diterima atau ditolak dengan pesan yang jelas', async ({ page }) => {
+    test.setTimeout(240_000);
+    test.skip(!pjOk, 'PJ-20 gagal');
+    const p = new PajakPage(page);
+    await p.goto({ search: PJ });
+    await p.bukaUbah(PJ);
+    const jauh = await tambahVersi(page, p, '7', 60);
+    expect(jauh.diterima, `versi H+60 harus diterima (${jauh.pesan})`).toBe(true);
+    const antara = await tambahVersi(page, p, '6', 30);
+    const versi = await labelVersi(p);
+    console.log(`[INFO] PJ-T07 versi di antara: ${antara.diterima ? 'DITERIMA' : `ditolak: "${antara.pesan}"`}; versi: ${versi.join(' | ')}`);
+    await p.tutup();
+    await cekTemuan(page, {
+      id: 'PJ-T07',
+      judul: 'Menambah versi pajak di antara dua versi ditolak dengan pesan yang membingungkan',
+      langkah: [`Pajak → Ubah ${PJ} (v1 berlaku hari ini)`, '+ Versi tarif baru 7% berlaku H+60 → Simpan', '+ Versi tarif baru 6% berlaku H+30 (di antara v1 dan versi H+60) → Simpan'],
+      ekspektasi: 'Diterima (versi H+30 tersisip), ATAU ditolak dengan pesan jelas mis. "Versi baru harus setelah versi terakhir (<tanggal>)"',
+      aktual: antara.diterima ? `Diterima. Versi: ${versi.join(' | ')}` : `Ditolak: "${antara.pesan}"`,
+      cek: async () => expect(antara.diterima || !/sebelumnya dan sebelum versi berikutnya/i.test(antara.pesan)).toBe(true),
+    });
+  });
+
+  test('[Temuan] PJ-T06 membatalkan versi terjadwal seharusnya tidak menomori ulang versi berikutnya; pesan dialog akurat', async ({ page }) => {
+    test.setTimeout(240_000);
+    test.skip(!pjOk, 'PJ-20 gagal');
+    const p = new PajakPage(page);
+    await p.goto({ search: PJ });
+    await p.bukaUbah(PJ);
+    let terjadwal = (await labelVersi(p)).filter((x) => /Terjadwal/.test(x));
+    if (terjadwal.length < 2) { await tambahVersi(page, p, '9', 90); terjadwal = (await labelVersi(p)).filter((x) => /Terjadwal/.test(x)); }
+    expect(terjadwal.length, `butuh 2 versi terjadwal (${terjadwal.join(' | ')})`).toBeGreaterThanOrEqual(2);
+    const sebelum = await labelVersi(p);
+    const nomorTerakhir = (terjadwal.map((x) => x.match(/^v(\d+)/)?.[1]).filter(Boolean).map(Number).sort((a, b) => b - a))[0];
+    const pertama = p.tabelVersi.locator('tbody tr').filter({ hasText: 'Terjadwal' }).first();
+    await pertama.getByRole('button', { name: 'Batalkan' }).click();
+    let teksDialog = '';
+    if (await p.konfirmasi.waitFor({ state: 'visible', timeout: 3_000 }).then(() => true, () => false)) {
+      teksDialog = (await p.konfirmasi.innerText()).replace(/\s+/g, ' ');
+      const area = p.konfirmasi.getByRole('textbox');
+      if (await area.count()) await area.first().fill('QA automation');
+      await p.konfirmasi.getByRole('button', { name: /^(Batalkan.*|Ya.*)$/ }).last().click();
+    }
+    await page.waitForTimeout(2_000);
+    const sesudah = await labelVersi(p);
+    await p.tutup();
+    const masihAda = sesudah.some((x) => x.startsWith(`v${nomorTerakhir} `));
+    console.log(`[INFO] PJ-T06 sebelum: ${sebelum.join(' | ')} → sesudah: ${sesudah.join(' | ')}; dialog: ${teksDialog}`);
+    const keliru = /kembali berlaku tanpa batas/i.test(teksDialog);
+    await cekTemuan(page, {
+      id: 'PJ-T06',
+      judul: 'Membatalkan versi pajak menomori ulang versi berikutnya, dan pesan dialognya tidak akurat',
+      langkah: [`Pajak → Ubah ${PJ}: ada v1 (berlaku) + 2 versi Terjadwal`, 'Batalkan versi Terjadwal yang paling awal'],
+      ekspektasi: `Versi terakhir tetap bernomor v${nomorTerakhir}; dialog tidak menyebut "kembali berlaku tanpa batas" selama masih ada versi berikutnya`,
+      aktual: `Sebelum: ${sebelum.join(' | ')} → sesudah: ${sesudah.join(' | ')}; dialog: "${teksDialog.slice(0, 160)}"`,
+      cek: async () => { expect(masihAda, 'nomor versi terakhir tetap').toBe(true); expect(keliru, 'pesan dialog').toBe(false); },
+    });
+  });
+
+  test('[Temuan] PJ-T04 perubahan versi pajak seharusnya tercatat di Riwayat Perubahan Tarif', async ({ page }) => {
+    test.skip(!pjOk, 'PJ-20 gagal');
+    const r = await page.request.fetch('/api/proxy/cms/tariff/rates/versions?page=1&limit=20', { headers: { Accept: 'application/json' } });
+    const items: any[] = ((await r.json().catch(() => null)) as any)?.result?.items ?? [];
+    const terkait = items.filter((x) => JSON.stringify(x).includes(PJ) || /tax|pajak/i.test(String(x.source)));
+    // bukti layar (1 Des 2026): buka Riwayat Perubahan Tarif supaya screenshot temuan tidak kosong
+    const riwayat = new RiwayatTarifPage(page);
+    await riwayat.buka();
+    await expect(riwayat.tabel.locator('tbody tr').filter({ hasText: /#\d+/ }).first()).toBeVisible({ timeout: 30_000 });
+    await cekTemuan(page, {
+      id: 'PJ-T04',
+      judul: 'Perubahan versi pajak tidak tercatat di Riwayat Perubahan Tarif',
+      langkah: [`Pajak ${PJ}: tambah pajak, ubah nama, tambah/ubah/batalkan versi tarif (PJ-20..PJ-T06)`, 'Buka Manajemen Tarif → Riwayat Perubahan Tarif'],
+      ekspektasi: 'Ada entri riwayat untuk perubahan pajak (sumber "Pajak"), sebagai jejak audit',
+      aktual: terkait.length ? `Ada ${terkait.length} entri: ${terkait.slice(0, 3).map((x) => `#${x.id} ${x.source} ${x.summary}`).join('; ')}` : `Tidak ada entri; 5 entri terbaru: ${items.slice(0, 5).map((x) => `#${x.id} ${x.source}`).join(', ')}`,
+      cek: async () => expect(terkait.length).toBeGreaterThan(0),
+      fokus: riwayat.tabel,
+    });
+  });
+
+  test('[Temuan] PJ-T05 nama pajak yang sama di negara yang sama seharusnya ditolak', async ({ page }) => {
+    test.skip(!pjOk, 'PJ-20 gagal');
+    const p = new PajakPage(page);
+    const kode = PJ + 'N';
+    await p.goto();
+    await p.bukaTambah();
+    await p.isi({ negara: 'Antarctica', kode, nama: PJ_NAMA.toLowerCase(), perlakuan: 'Dicatat saja', tarif: '1', dari: BERLAKU });
+    const h = await p.simpan();
+    await p.tutup().catch(() => {});
+    const tersimpan = (await barisTarifAPI(page.request, 'taxes', kode)).some((x) => x.code === kode);
+    await cekTemuan(page, {
+      id: 'PJ-T05',
+      judul: 'Nama pajak boleh duplikat di negara yang sama',
+      langkah: ['Pajak → Tambah', `Negara Antarctica, kode ${kode}, nama "${PJ_NAMA.toLowerCase()}" (sudah ada "${PJ_NAMA}" di Antarctica)`, 'Simpan'],
+      ekspektasi: 'Ditolak: nama pajak sudah dipakai di negara itu',
+      aktual: `${h}; ${tersimpan ? 'TERSIMPAN (dihapus lagi di akhir)' : 'tidak tersimpan'}`,
+      cek: async () => expect(tersimpan).toBe(false),
+    });
+  });
+
+  test('[Temuan] PJ-T08 kode pajak yang belum dipakai komponen seharusnya masih bisa diubah', async ({ page }) => {
+    test.skip(!pjOk, 'PJ-20 gagal');
+    const p = new PajakPage(page);
+    await p.goto({ search: PJ });
+    await p.bukaUbah(PJ);
+    const teks = (await p.form.innerText()).replace(/\s+/g, ' ');
+    const dipakai = teks.match(/Dipakai di (\d+) komponen/i)?.[1];
+    const terkunci = await p.kode.isDisabled();
+    await p.tutup();
+    await cekTemuan(page, {
+      id: 'PJ-T08',
+      judul: 'Kode pajak langsung terkunci walau belum dipakai komponen tarif',
+      langkah: [`Pajak → Ubah ${PJ} (pajak uji, belum dipasang di komponen mana pun)`],
+      ekspektasi: 'Selama "Dipakai di 0 komponen", kode masih bisa diubah (sesuai keterangan field: terkunci setelah dipakai komponen)',
+      aktual: `Header: "Dipakai di ${dipakai ?? '?'} komponen"; kode ${terkunci ? 'TERKUNCI' : 'bisa diubah'}`,
+      cek: async () => expect(dipakai !== '0' || !terkunci).toBe(true),
+    });
   });
 
   test('[Dampak] PJ-30 pajak QA (Aktif) muncul di pilihan pajak form Komponen; Nonaktifkan → hilang; Aktifkan → muncul lagi', async ({ page }) => {
@@ -315,9 +454,19 @@ test.describe('Komponen — negatif & aksi', () => {
     await p.isi({ kode: KM_A, nama: 'QA dup', jenis: 'Lainnya', nilai: '0', per: /^Transaksi/, pajak: [opsiPajak(PJ_NAMA)], coa: '9999999', segmen: 'Lain-lain' });
     const opsi2 = await p.opsi(await p.barisPajakBaru());
     const h = await p.simpan();
+    const pesanKode = (await p.pesan()).join(' / ');
     await p.tutup().catch(() => {});
     expect(h).not.toMatch(/berhasil/i);
     expect((await barisTarifAPI(page.request, 'components', KM_A)).filter((x) => x.code === KM_A)).toHaveLength(1);
+    // 1 Des 2026 (retest Notion "Kode duplikat hanya diberi tahu lewat toast")
+    await cekTemuan(page, {
+      id: 'KM-T07',
+      judul: 'Kode komponen duplikat hanya diberi tahu lewat toast, kolom Kode tidak ditandai',
+      langkah: ['Komponen Tarif & COA → Tambah', `Kode "${KM_A}" (sudah dipakai) → Simpan`],
+      ekspektasi: 'Kolom Kode ditandai dengan pesan (mis. "Kode sudah dipakai")',
+      aktual: `Toast/hasil: "${h}"; pesan di form: ${pesanKode || '(tidak ada)'}`,
+      cek: async () => expect(pesanKode, 'pesan duplikat di kolom Kode').toMatch(/sudah (ada|dipakai|digunakan)|duplikat/i),
+    });
     await cekTemuan(page, {
       id: 'KM-T02',
       judul: 'Pajak yang sudah dipasang masih ditawarkan lagi di baris pajak berikutnya (bisa dobel)',
@@ -347,6 +496,121 @@ test.describe('Komponen — negatif & aksi', () => {
     await expect(r).not.toContainText(PJ_NAMA);
     const api = (await barisTarifAPI(page.request, 'components', KM_A)).find((x) => x.code === KM_A);
     expect(api?.is_discountable).toBeTruthy();
+  });
+
+  /* ---- 1 Des 2026: retest reject Notion "FRT : Komponen Tarif" ---- */
+  test('[Temuan] KM-T05 Akun COA berisi huruf/simbol seharusnya ditolak', async ({ page }) => {
+    const p = new KomponenPage(page);
+    await p.goto();
+    await p.bukaTambah();
+    await p.isi({ kode: `QA_KM${U}_C`, nama: 'QA COA salah', jenis: 'Lainnya', satuan: 'Rp', nilai: '0', per: /^Transaksi/, coa: 'abc!', segmen: 'Lain-lain' });
+    const coa = await p.coa.inputValue();
+    await p.form.getByRole('button', { name: 'Simpan', exact: true }).click();
+    await page.waitForTimeout(800);
+    const konf = await p.konfirmasi.isVisible();
+    if (konf) await p.konfirmasi.getByRole('button', { name: 'Batal' }).click();
+    const pesan = (await p.pesan()).join(' / ');
+    await cekTemuan(page, {
+      id: 'KM-T05',
+      judul: 'Akun COA menerima huruf dan simbol',
+      langkah: ['Komponen Tarif & COA → Tambah', 'Akun COA = "abc!" (isian lain valid) → Simpan'],
+      ekspektasi: 'Ditolak: Akun COA hanya angka',
+      aktual: `Kolom berisi "${coa}"; ${konf ? 'LOLOS ke konfirmasi simpan (dibatalkan)' : `ditolak: ${pesan}`}`,
+      cek: async () => expect(konf).toBe(false),
+      fokus: p.coa,
+    });
+    await p.tutup();
+    expect((await barisTarifAPI(page.request, 'components', `QA_KM${U}_C`)).length, 'tidak tersimpan').toBe(0);
+  });
+
+  test('[Temuan] KM-T06 nama komponen yang sudah dipakai seharusnya ditolak', async ({ page }) => {
+    test.skip(!kmOk, 'KM-20 gagal');
+    const p = new KomponenPage(page);
+    const kode = `QA_KM${U}_N`;
+    const nama = `qa komponen ${KM_B}`.toLowerCase();
+    await p.goto();
+    await p.bukaTambah();
+    await p.isi({ kode, nama, jenis: 'Lainnya', satuan: 'Rp', nilai: '0', per: /^Transaksi/, coa: '9999999', segmen: 'Lain-lain' });
+    const h = await p.simpan();
+    await p.tutup().catch(() => {});
+    const tersimpan = (await barisTarifAPI(page.request, 'components', kode)).some((x) => x.code === kode);
+    await p.goto({ search: `QA_KM${U}` });
+    await cekTemuan(page, {
+      id: 'KM-T06',
+      judul: 'Nama komponen boleh duplikat (beda huruf besar/kecil)',
+      langkah: ['Komponen Tarif & COA → Tambah', `Kode ${kode}, nama "${nama}" (sudah ada "QA Komponen ${KM_B}")`, 'Simpan'],
+      ekspektasi: 'Ditolak: nama komponen sudah dipakai',
+      aktual: `${h}; ${tersimpan ? 'TERSIMPAN (dihapus lagi di akhir)' : 'tidak tersimpan'}`,
+      cek: async () => expect(tersimpan).toBe(false),
+    });
+  });
+
+  test('[Temuan] KM-T10 ringkasan konfirmasi simpan seharusnya merinci pajak yang ditambah', async ({ page }) => {
+    test.skip(!kmOk, 'KM-20 gagal');
+    const p = new KomponenPage(page);
+    await p.goto({ search: KM_A });
+    await p.bukaUbah(KM_A);
+    await p.tambahPajak(opsiPajak(PJ_NAMA));
+    await p.form.getByRole('button', { name: 'Simpan', exact: true }).click();
+    await expect(p.konfirmasi).toBeVisible({ timeout: 5_000 });
+    const ringkas = (await p.konfirmasi.innerText()).replace(/\s+/g, ' ');
+    const rinci = ringkas.includes(PJ_NAMA) || ringkas.includes(PJ);
+    await cekTemuan(page, {
+      id: 'KM-T10',
+      judul: 'Ringkasan perubahan pajak di konfirmasi simpan komponen tidak rinci',
+      langkah: [`Komponen → Ubah ${KM_A}`, `Tambah pajak "${PJ_NAMA}" → Simpan`, 'Baca dialog konfirmasi'],
+      ekspektasi: `Ringkasan menyebut pajak yang ditambah/dihapus (mis. "Pajak: + ${PJ_NAMA}")`,
+      aktual: `Dialog: "${ringkas.slice(0, 250)}"`,
+      cek: async () => expect(rinci).toBe(true),
+      fokus: p.konfirmasi,
+    });
+    await p.konfirmasi.getByRole('button', { name: /^(Simpan|Ya.*)$/ }).last().click();
+    await expect(p.form).toBeHidden({ timeout: 15_000 });
+  });
+
+  test('[Temuan] KM-T08 pajak yang dinonaktifkan seharusnya tetap terbaca di form Ubah komponen', async ({ page }) => {
+    test.skip(!kmOk, 'KM-20 gagal');
+    const pj = new PajakPage(page);
+    await pj.goto({ search: PJ });
+    await pj.aksiBaris(PJ, 'Nonaktifkan');
+    try {
+      const p = new KomponenPage(page);
+      await p.goto({ search: KM_A });
+      await p.bukaUbah(KM_A);
+      const isi = (await p.barisPajak.allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim());
+      await cekTemuan(page, {
+        id: 'KM-T08',
+        judul: 'Pajak yang sudah nonaktif tampil kosong di form Ubah komponen',
+        langkah: [`Pasang pajak ${PJ} ke komponen ${KM_A}`, `Pajak → Nonaktifkan ${PJ}`, `Komponen → Ubah ${KM_A}`],
+        ekspektasi: `Baris pajak tetap menampilkan nama pajak (mis. "${PJ_NAMA} · nonaktif")`,
+        aktual: `Baris pajak: ${isi.length ? isi.map((x) => `"${x}"`).join(', ') : '(tidak ada baris)'}`,
+        cek: async () => expect(isi.some((x) => x.includes(PJ_NAMA) || x.includes(PJ))).toBe(true),
+        fokus: p.barisPajak.first(),
+      });
+      await p.tutup();
+    } finally {
+      await pj.goto({ search: PJ });
+      await pj.aksiBaris(PJ, 'Aktifkan');
+    }
+  });
+
+  test('[Temuan] KM-T09 perubahan nilai & pajak komponen seharusnya tercatat di Riwayat Perubahan Tarif', async ({ page }) => {
+    test.skip(!kmOk, 'KM-20 gagal');
+    const r = await page.request.fetch('/api/proxy/cms/tariff/rates/versions?page=1&limit=20', { headers: { Accept: 'application/json' } });
+    const items: any[] = ((await r.json().catch(() => null)) as any)?.result?.items ?? [];
+    const terkait = items.filter((x) => JSON.stringify(x).includes(`QA_KM${U}`) || /component|komponen/i.test(String(x.source)));
+    const riwayat = new RiwayatTarifPage(page);
+    await riwayat.buka();
+    await expect(riwayat.tabel.locator('tbody tr').filter({ hasText: /#\d+/ }).first()).toBeVisible({ timeout: 30_000 });
+    await cekTemuan(page, {
+      id: 'KM-T09',
+      judul: 'Perubahan nilai dan pajak komponen tidak tercatat di Riwayat Perubahan Tarif',
+      langkah: [`Komponen ${KM_A}: ubah nilai Rp 0 → 10 %, hapus & tambah pajak (KM-21, KM-T10)`, 'Buka Riwayat Perubahan Tarif'],
+      ekspektasi: 'Ada entri riwayat perubahan komponen (siapa, kapan, dari berapa ke berapa)',
+      aktual: terkait.length ? `Ada ${terkait.length} entri` : `Tidak ada entri; 5 entri terbaru: ${items.slice(0, 5).map((x) => `#${x.id} ${x.source}`).join(', ')}`,
+      cek: async () => expect(terkait.length).toBeGreaterThan(0),
+      fokus: riwayat.tabel,
+    });
   });
 
   test('[Dampak] KM-30 komponen QA (Aktif) muncul di pilihan Grup Komponen & di langkah 2 Aturan Harga; Nonaktifkan B → hilang dari keduanya', async ({ page }) => {
@@ -437,7 +701,8 @@ test.describe('Grup Komponen — negatif & aksi', () => {
     expect(await p.simpan()).toMatch(/berhasil/i);
     await p.goto({ search: kode });
     await expect(p.barisKode(kode)).toContainText(/1\s*Tarif Dasar/);
-    await expect(p.barisKode(kode)).not.toContainText(/2\s/);
+    // hanya 1 komponen: tidak ada nomor urut 2 SETELAH Tarif Dasar (nama grup berisi angka acak, jadi jangan cek seluruh baris)
+    await expect(p.barisKode(kode)).not.toContainText(/Tarif Dasar\s*2/);
   });
 
   test('[Negatif] GR-12 komponen persen (A, 10%) diletakkan SEBELUM Tarif Dasar → ditolak "harus diletakkan setelah Tarif Dasar"', async ({ page }) => {
@@ -482,9 +747,19 @@ test.describe('Grup Komponen — negatif & aksi', () => {
     await p.nama.fill('QA dup');
     await p.tambahKomponen(`QA Komponen ${KM_A}`);
     const h = await p.simpan();
+    const pesanKode = (await p.pesan()).join(' / ');
     await p.tutup().catch(() => {});
     expect(h).not.toMatch(/berhasil/i);
     expect((await barisTarifAPI(page.request, 'component-groups', GR)).filter((x) => x.code === GR)).toHaveLength(1);
+    // 1 Des 2026 (retest Notion "Kode grup duplikat hanya diberi tahu lewat toast")
+    await cekTemuan(page, {
+      id: 'GR-T03',
+      judul: 'Kode grup duplikat hanya diberi tahu lewat toast, kolom Kode tidak ditandai',
+      langkah: ['Grup Komponen → Tambah', `Kode "${GR}" (sudah dipakai) → Simpan`],
+      ekspektasi: 'Kolom Kode ditandai dengan pesan (mis. "Kode sudah dipakai")',
+      aktual: `Toast/hasil: "${h}"; pesan di form: ${pesanKode || '(tidak ada)'}`,
+      cek: async () => expect(pesanKode, 'pesan duplikat di kolom Kode').toMatch(/sudah (ada|dipakai|digunakan)|duplikat/i),
+    });
   });
 
   test('[Positif] GR-21 Ubah urutan hitung (B naik di atas A via keyboard) → tersimpan "1 Tarif Dasar 2 B 3 A"', async ({ page }) => {
@@ -517,6 +792,79 @@ test.describe('Grup Komponen — negatif & aksi', () => {
     await p.goto({ search: GR });
     await expect(p.barisKode(GR)).toContainText(new RegExp(`2\\s*QA Komponen ${KM_B}`));
     await expect(p.barisKode(GR)).not.toContainText(`QA Komponen ${KM_A}`);
+  });
+
+  /* ---- 1 Des 2026: retest reject Notion "FRT : Grup Komponen Tarif" ---- */
+  test('[Temuan] GR-T04 nama grup yang sudah dipakai seharusnya ditolak', async ({ page }) => {
+    test.skip(!grOk, 'GR-20 gagal');
+    const p = new GrupKomponenPage(page);
+    const kode = `${GR}N`;
+    const nama = `qa grup ${U}`;
+    await p.goto();
+    await p.bukaTambah();
+    await p.kode.fill(kode);
+    await p.nama.fill(nama);
+    await p.tambahKomponen('Tarif Dasar');
+    const h = await p.simpan();
+    await p.tutup().catch(() => {});
+    const tersimpan = (await barisTarifAPI(page.request, 'component-groups', kode)).some((x) => x.code === kode);
+    await p.goto({ search: `QA_GR${U}` });
+    await cekTemuan(page, {
+      id: 'GR-T04',
+      judul: 'Nama grup komponen boleh duplikat (beda huruf besar/kecil)',
+      langkah: ['Grup Komponen → Tambah', `Kode ${kode}, nama "${nama}" (sudah ada "QA Grup ${U}"), komponen Tarif Dasar`, 'Simpan'],
+      ekspektasi: 'Ditolak: nama grup sudah dipakai',
+      aktual: `${h}; ${tersimpan ? 'TERSIMPAN (dihapus lagi di akhir)' : 'tidak tersimpan'}`,
+      cek: async () => expect(tersimpan).toBe(false),
+    });
+  });
+
+  test('[Temuan] GR-T05 komponen nonaktif di dalam grup seharusnya tetap terbaca & ditandai', async ({ page }) => {
+    test.skip(!grOk, 'GR-20 gagal');
+    const k = new KomponenPage(page);
+    await k.goto({ search: KM_B });
+    await k.aksiBaris(KM_B, 'Nonaktifkan');
+    try {
+      const g = new GrupKomponenPage(page);
+      await g.goto({ search: GR });
+      const baris = (await g.barisKode(GR).innerText()).replace(/\s+/g, ' ');
+      const tandaDaftar = /nonaktif/i.test(baris);
+      await g.bukaUbah(GR);
+      const urutan = await g.urutanForm();
+      const terbaca = urutan.some((x) => x.includes(`QA Komponen ${KM_B}`));
+      await cekTemuan(page, {
+        id: 'GR-T05',
+        judul: 'Komponen nonaktif di dalam grup tampil sebagai "Komponen #…" dan tidak ditandai di daftar',
+        langkah: [`Grup ${GR} berisi komponen ${KM_B}`, `Komponen Tarif & COA → Nonaktifkan ${KM_B}`, `Grup Komponen → lihat baris ${GR}, lalu Ubah ${GR}`],
+        ekspektasi: `Di daftar komponen ${KM_B} ditandai nonaktif; di form Ubah tetap terbaca namanya ("QA Komponen ${KM_B}")`,
+        aktual: `Daftar: "${baris.slice(0, 160)}" (${tandaDaftar ? 'ada tanda nonaktif' : 'TANPA tanda'}); form Ubah: ${urutan.map((x) => `"${x}"`).join(', ')}`,
+        cek: async () => { expect(terbaca, 'nama terbaca di form').toBe(true); expect(tandaDaftar, 'tanda di daftar').toBe(true); },
+        fokus: g.barisKomponen.last(),
+      });
+      await g.tutup();
+    } finally {
+      await k.goto({ search: KM_B });
+      await k.aksiBaris(KM_B, 'Aktifkan');
+    }
+  });
+
+  test('[Temuan] GR-T06 perubahan grup seharusnya tercatat di Riwayat Perubahan Tarif', async ({ page }) => {
+    test.skip(!grOk, 'GR-20 gagal');
+    const r = await page.request.fetch('/api/proxy/cms/tariff/rates/versions?page=1&limit=20', { headers: { Accept: 'application/json' } });
+    const items: any[] = ((await r.json().catch(() => null)) as any)?.result?.items ?? [];
+    const terkait = items.filter((x) => JSON.stringify(x).includes(GR) || /group|grup/i.test(String(x.source)));
+    const riwayat = new RiwayatTarifPage(page);
+    await riwayat.buka();
+    await expect(riwayat.tabel.locator('tbody tr').filter({ hasText: /#\d+/ }).first()).toBeVisible({ timeout: 30_000 });
+    await cekTemuan(page, {
+      id: 'GR-T06',
+      judul: 'Perubahan grup komponen tidak tercatat di Riwayat Perubahan Tarif',
+      langkah: [`Grup ${GR}: tambah, ubah urutan, hapus baris komponen (GR-20..GR-22)`, 'Buka Riwayat Perubahan Tarif'],
+      ekspektasi: 'Ada entri riwayat perubahan grup (jejak audit)',
+      aktual: terkait.length ? `Ada ${terkait.length} entri` : `Tidak ada entri; 5 entri terbaru: ${items.slice(0, 5).map((x) => `#${x.id} ${x.source}`).join(', ')}`,
+      cek: async () => expect(terkait.length).toBeGreaterThan(0),
+      fokus: riwayat.tabel,
+    });
   });
 
   test('[Dampak] KM-32 komponen yang dipakai grup → Hapus ditolak (komponen tetap ada)', async ({ page }) => {
@@ -567,7 +915,8 @@ test.describe('Grup Komponen — negatif & aksi', () => {
     expect(dialog).toContain(GR);
     expect(toast).toMatch(/berhasil/i);
     await p.goto({ search: GR });
-    expect(await p.totalData()).toBe(0);
+    // cek baris grup ini saja (grup uji lain berawalan sama, mis. GR-13 "…T", baru dihapus di akhir)
+    await expect(p.barisKode(GR)).toHaveCount(0);
   });
 
   test('[Positif] KM-23 Hapus massal komponen QA (Pilih semua → Hapus (n)) → hilang; lalu Hapus pajak QA → hilang', async ({ page }) => {

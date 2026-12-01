@@ -123,19 +123,32 @@ test('[Positif] VC-20 simpan voucher QA (Diskon Rp 1.000, prefix QAVC, rute LMB-
   await f.getByRole('textbox', { name: 'Keterangan' }).fill('QA automation');
   await f.getByRole('button', { name: 'Selanjutnya' }).click();
   await expect(f.getByText('2/3', { exact: true })).toBeVisible();
-  await f.getByRole('radiogroup', { name: 'Cakupan Voucher' }).getByRole('radio', { name: /^Rute/ }).click();
-  await pilihMulti(page, f.getByRole('combobox').first(), /LMB-PGA/, f.getByText('Cakupan Voucher').first());
+  // 1 Des 2026: langkah 2 dirombak — radio "Cakupan Voucher" diganti combobox "Rute" (default "Semua rute")
+  const radio = f.getByRole('radiogroup', { name: 'Cakupan Voucher' });
+  if (await radio.count()) {
+    await radio.getByRole('radio', { name: /^Rute/ }).click();
+    await pilihMulti(page, f.getByRole('combobox').first(), /LMB-PGA/, f.getByText('Cakupan Voucher').first());
+  } else {
+    await pilihMulti(page, f.getByRole('combobox').filter({ hasText: /Semua rute|rute/i }).first(), /LMB-PGA/, f.getByText('Penumpang & Kendaraan').first());
+  }
   await f.getByRole('button', { name: 'Selanjutnya' }).click();
   await expect(f.getByText('3/3', { exact: true })).toBeVisible();
-  await expect(f.getByRole('switch', { name: 'Kirim Voucher' })).toHaveAttribute('aria-checked', 'false');
+  // 1 Des 2026: sakelar "Kirim Voucher" diganti pilihan Distribusi; pastikan "Kode biasa" (tidak dikirim/ditampilkan ke pelanggan)
+  const kirim = f.getByRole('switch', { name: 'Kirim Voucher' });
+  if (await kirim.count()) await expect(kirim).toHaveAttribute('aria-checked', 'false');
+  else {
+    const kodeBiasa = f.getByRole('radio', { name: /Kode biasa/ });
+    if (!(await kodeBiasa.isChecked())) await kodeBiasa.click();
+    await expect(kodeBiasa).toBeChecked();
+  }
   const h = await simpan(page, f.getByRole('button', { name: 'Simpan', exact: true }), /\/cms\/vouchers$/);
   await page.keyboard.press('Escape').catch(() => {});
   await cekTemuan(page, {
     id: 'VC-T02',
-    judul: 'Simpan Voucher dari CMS selalu gagal "Forbidden" (HTTP 403 dari server/WAF) [Blocked]',
+    judul: 'Simpan Voucher dari CMS gagal (26 Nov: 403 Forbidden; 1 Des: 422 "Customers harus berisi sebuah array")',
     langkah: ['Voucher → Tambah → Custom Voucher', 'Nilai Rp 1.000, prefix QAVC, periode berangkat, Aktivasi OFF → Rute LMB-PGA → Simpan'],
     ekspektasi: 'Voucher tersimpan & kode dicetak',
-    aktual: `HTTP ${h.status}; toast "${h.toast}" (respons berupa halaman HTML Apache "403 Forbidden")`,
+    aktual: `HTTP ${h.status}; toast "${h.toast}"`,
     cek: async () => expect(h.status).toBeLessThan(400),
   });
 });
