@@ -71,6 +71,16 @@ test.describe('Kelas Penumpang — siklus data uji', () => {
     const hasil = await p.simpan();
     expect(hasil).not.toMatch(/berhasil/i);
     expect(hasil).toMatch(/sudah ada|sudah digunakan|duplikat|exists|unik/i);
+    // 1 Des 2026 (retest Notion "Kode duplikat hanya diberi tahu lewat toast, dengan pesan setengah bahasa Inggris")
+    const pesanForm = (await p.form.getByRole('alert').allInnerTexts().catch(() => [])).map((x) => x.trim()).filter(Boolean);
+    await cekTemuan(page, {
+      id: 'KK-T09',
+      judul: 'Kode kelas duplikat hanya diberi tahu lewat toast / pesannya bercampur bahasa Inggris',
+      langkah: ['Kelas Penumpang → Tambah', `Kode "${KODE}" (sudah dipakai), nama "${NAMA} DUP"`, 'Simpan'],
+      ekspektasi: 'Kolom Kode ditandai dengan pesan berbahasa Indonesia (mis. "Kode sudah dipakai"), tanpa kata "Code"',
+      aktual: `Toast/hasil: "${hasil}"; pesan di form: ${pesanForm.length ? pesanForm.join(' / ') : '(tidak ada)'}`,
+      cek: async () => { expect(pesanForm.join(' '), 'pesan di kolom Kode').toMatch(/kode/i); expect(`${hasil} ${pesanForm.join(' ')}`).not.toMatch(/\bCode\b/); },
+    });
     await p.tutupForm();
     await p.goto({ search: KODE });
     await expect.poll(() => p.totalData()).toBe(1);

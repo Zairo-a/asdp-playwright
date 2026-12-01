@@ -71,13 +71,18 @@ test.describe('Golongan Kendaraan — daftar', () => {
     expect(turun).toEqual([...turun].sort((a, b) => b - a));
   });
 
-  test('[Positif] GK-06 filter Status "Nonaktif" → semua baris Nonaktif', async ({ page }) => {
+  test('[Positif] GK-06 filter Status "Nonaktif" → semua baris Nonaktif, jumlahnya = golongan nonaktif di master', async ({ page }) => {
+    // 1 Des 2026: tidak dilewati lagi bila data asli tidak punya golongan nonaktif — jumlah 0 juga dinilai
     const p = new GolonganPage(page);
+    const master = await supMaster(p);
+    const nonaktifMaster = Object.values(master).filter((x) => !x.aktif).length;
     await p.goto();
     await p.filterAktivasi('Nonaktif');
+    await p.page.waitForTimeout(800);
     const status = await p.nilaiKolom('Status');
-    test.skip(status.length === 0, 'Tidak ada golongan nonaktif');
     for (const s of status) expect(s).toBe('Nonaktif');
+    expect(status.length, `filter Nonaktif = ${nonaktifMaster} golongan nonaktif di master`).toBe(nonaktifMaster);
+    if (!nonaktifMaster) test.info().annotations.push({ type: 'info', description: 'Data asli tanpa golongan nonaktif → filter harus kosong (benar). Filter dengan golongan nonaktif diuji di GK-35 (golongan uji QA).' });
   });
 
   test('[Positif] GK-07 filter Kategori "Kendaraan Barang" → semua baris kategori itu', async ({ page }) => {
@@ -109,8 +114,9 @@ test.describe('Golongan Kendaraan — daftar', () => {
     await p.goto();
     await p.filterAktivasi('Nonaktif');
     const kodeNon = (await p.nilaiKolom('Golongan'))[0];
-    test.skip(!kodeNon, 'Tidak ada golongan nonaktif');
-    expect(await p.daftarAksi(kodeNon)).toContain('Aktifkan');
+    // 1 Des 2026: tidak dilewati lagi — bila data asli tanpa golongan nonaktif, menu "Aktifkan" diuji di GK-35 (golongan uji QA)
+    if (kodeNon) expect(await p.daftarAksi(kodeNon)).toContain('Aktifkan');
+    else test.info().annotations.push({ type: 'info', description: 'Data asli tanpa golongan nonaktif → menu "Aktifkan" diuji di GK-35 (golongan uji QA dinonaktifkan).' });
   });
 });
 
@@ -253,19 +259,24 @@ test.describe('Golongan Kendaraan — form (tanpa menyimpan)', () => {
   test('[Temuan] GK-T04 golongan NONAKTIF seharusnya tidak muncul di alokasi kendaraan jadwal [perlu konfirmasi]', async ({ page }) => {
     const master = await supMaster(new GolonganPage(page));
     const nonaktif = Object.keys(master).filter((k) => !master[k].aktif);
-    test.skip(nonaktif.length === 0, 'Tidak ada golongan nonaktif');
+    const aktif = Object.keys(master).filter((k) => master[k].aktif);
+    // 1 Des 2026: tidak dilewati lagi — yang dinilai: SEMUA golongan di alokasi jadwal harus golongan AKTIF di master
+    // (golongan nonaktif maupun yang tidak dikenal master sama-sama dicatat)
     const r = new RutePage(page);
     await r.goto({ search: RUTE });
     const d = await r.bukaDetail(RUTE);
     await d.bukaEditJadwal(JADWAL);
     await d.keLangkah('3/5');
     const label = await d.form.getByRole('combobox', { name: /^Tipe / }).evaluateAll((els) => els.map((e) => (e.getAttribute('aria-label') ?? '').replace(/^Tipe /, '')));
-    const muncul = label.filter((g) => nonaktif.includes(g));
+    const muncul = label.filter((g) => !aktif.includes(g));
+    expect(label.length, 'alokasi kendaraan jadwal berisi golongan').toBeGreaterThan(0);
     await cekTemuan(page, {
       id: 'GK-T04',
       judul: 'Golongan yang sudah Nonaktif masih muncul (dan bisa diatur) di alokasi kendaraan jadwal',
       langkah: [
-        `Menu Golongan Kendaraan: golongan ${nonaktif.join(', ')} berstatus Nonaktif (tidak muncul di form Master Kapal)`,
+        nonaktif.length
+          ? `Menu Golongan Kendaraan: golongan ${nonaktif.join(', ')} berstatus Nonaktif (tidak muncul di form Master Kapal)`
+          : `Menu Golongan Kendaraan: golongan Aktif = ${aktif.join(', ')}`,
         `Menu Jadwal Rute → ${RUTE} → Edit Rute & Jadwal → jadwal ${JADWAL} → ⋯ → Edit Jadwal → langkah 3`,
       ],
       ekspektasi: 'Golongan nonaktif tidak ditampilkan (konsisten dengan form Master Kapal), atau ditandai nonaktif',

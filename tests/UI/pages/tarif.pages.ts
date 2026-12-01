@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import { fetchUlang } from './jaringan';
 
 /* ------------------------------------------------------------------ */
 /* TARIF DASAR — tab "Tarif Dasar" di detail rute (/routes/{id}/schedules?tab=tarif) */
@@ -133,9 +134,31 @@ export class RiwayatTarifPage {
 /* ---------------- API bantu (baca) — versi tarif terbaru ---------------- */
 /** Versi tarif terbaru dari API: { id, source, status, summary, applied_at } (atau null). */
 export async function versiTerbaru(request: import('@playwright/test').APIRequestContext) {
-  const r = await request.fetch('/api/proxy/cms/tariff/rates/versions?page=1&limit=5', { headers: { Accept: 'application/json' } });
+  // 1 Des 2026: pakai fetchUlang — ECONNRESET di sini pernah membuat versi uji TR-40 tidak tercatat → tidak di-rollback
+  const r = await fetchUlang(request, '/api/proxy/cms/tariff/rates/versions?page=1&limit=5', { headers: { Accept: 'application/json' } });
   const items: any[] = ((await r.json().catch(() => null)) as any)?.result?.items ?? [];
   return items.sort((a, b) => b.id - a.id)[0] ?? null;
+}
+
+/**
+ * PENGAMAN: cari versi uji yang BELUM di-rollback untuk satu sel, sesudah versi `sesudah`.
+ * Dipakai bila nomor versi tidak sempat tercatat (mis. koneksi putus tepat setelah Simpan).
+ * Cocok bila: source tarif_subjek, status applied, dan isinya hanya sel itu dengan nilai baru `nilai`.
+ */
+export async function cariVersiUji(
+  request: import('@playwright/test').APIRequestContext,
+  sesudah: number,
+  sel: { kategori: string; kelas: string; kapal: string; kanal: string },
+  nilai: number,
+) {
+  const r = await fetchUlang(request, '/api/proxy/cms/tariff/rates/versions?page=1&limit=20', { headers: { Accept: 'application/json' } });
+  const items: any[] = ((await r.json().catch(() => null)) as any)?.result?.items ?? [];
+  for (const v of items.filter((x) => x.id > sesudah && x.source === 'tarif_subjek' && x.status === 'applied' && x.item_count === 1).sort((a, b) => b.id - a.id)) {
+    const d = await fetchUlang(request, `/api/proxy/cms/tariff/rates/versions/${v.id}`, { headers: { Accept: 'application/json' } });
+    const it = (((await d.json().catch(() => null)) as any)?.result?.items ?? [])[0];
+    if (it && it.subject?.name === sel.kategori && it.service?.name === sel.kelas && it.ship_type?.name === sel.kapal && it.rate_group?.name === sel.kanal && Number(it.new_value) === nilai) return v.id as number;
+  }
+  return 0;
 }
 
 /** Buka Riwayat dan muat ulang sampai baris versi `versi` tampil (daftar kadang terlambat ter-refresh). */

@@ -591,14 +591,25 @@ test.describe('Rute & Jadwal — siklus data uji', () => {
     const p = new RutePage(page);
     await p.goto({ search: kodeDup() });
     await p.aksi(kodeDup(), 'Sembunyikan');
-    await konfirmasiJikaAda(p, /^(Sembunyikan|Ya.*|Lanjutkan)$/);
+    const adaKonfirmasi = await konfirmasiJikaAda(p, /^(Sembunyikan|Ya.*|Lanjutkan)$/);
     await p.expectToast(/berhasil/i);
     await p.goto({ search: kodeDup() });
     const diDaftarBiasa = await p.baris(kodeDup()).count();
+    const teksBarisBiasa = diDaftarBiasa ? (await p.baris(kodeDup()).first().innerText()).replace(/\s+/g, ' ') : '';
     await p.filterAktivasi('Tersembunyi');
     await expect(p.baris(kodeDup())).toHaveCount(1);
     const menu = await p.daftarAksi(kodeDup());
     test.info().annotations.push({ type: 'info', description: `Rute tersembunyi: tampil di daftar tanpa filter = ${diDaftarBiasa > 0 ? 'ya' : 'tidak'}; menu: ${menu.join(', ')}` });
+    // 1 Des 2026 (retest Notion "Sembunyikan langsung jalan tanpa konfirmasi dan tanpa tanda di tabel")
+    const bertanda = !diDaftarBiasa || /tersembunyi|disembunyikan/i.test(teksBarisBiasa);
+    await cekTemuan(page, {
+      id: 'RJ-T28',
+      judul: 'Sembunyikan rute langsung jalan tanpa konfirmasi, atau rute tersembunyi tidak ditandai di tabel',
+      langkah: ['Jadwal Rute → menu ⋯ rute uji → Sembunyikan', 'Lihat daftar rute tanpa filter, lalu menu ⋯ rute itu'],
+      ekspektasi: 'Muncul dialog konfirmasi sebelum menyembunyikan; rute tersembunyi hilang dari daftar biasa atau diberi tanda "Tersembunyi"; menu berubah menjadi "Tampilkan"',
+      aktual: `Konfirmasi: ${adaKonfirmasi ? 'ada' : 'TIDAK ada'}; di daftar biasa: ${diDaftarBiasa ? `tampil ("${teksBarisBiasa.slice(0, 80)}")` : 'tidak tampil'}; menu: ${menu.join(', ')}`,
+      cek: async () => { expect(adaKonfirmasi, 'dialog konfirmasi').toBe(true); expect(bertanda, 'tanda tersembunyi').toBe(true); },
+    });
   });
 
   test('[Positif] RJ-60 Hapus rute (duplikat) → hilang dari daftar dan masuk filter "Sampah"', async ({ page }) => {

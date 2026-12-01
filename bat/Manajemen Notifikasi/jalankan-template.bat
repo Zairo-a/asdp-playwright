@@ -27,8 +27,12 @@ call npx playwright test --project=ui "UI.notifikasi" -g "NT-1[0-5] |NT-T03|NT-3
 
 echo.
 echo [3/3] Selesai. Membuka laporan...
-if exist "hasil\laporan-terbaru.html" (
-  start "" "hasil\laporan-terbaru.html"
+for /f %%i in ('powershell -NoProfile -Command "Get-Date -Format yyyy-MM-dd_HHmm"') do set TGL=%%i
+set LAPORAN=hasil\laporan-template-%TGL%.html
+if exist "hasil\laporan-terbaru.html" copy /y "hasil\laporan-terbaru.html" "%LAPORAN%" >nul
+echo Laporan disimpan: %LAPORAN%  (file ini yang dilampirkan ke Notion)
+if exist "%LAPORAN%" (
+  start "" "%LAPORAN%"
 ) else (
   call npx playwright show-report
 )

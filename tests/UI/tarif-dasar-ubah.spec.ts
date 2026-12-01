@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { TarifDasarPage, RiwayatTarifPage, versiTerbaru, bukaRiwayatSampaiAda } from './pages/tarif.pages';
+import { TarifDasarPage, RiwayatTarifPage, versiTerbaru, bukaRiwayatSampaiAda, cariVersiUji } from './pages/tarif.pages';
 import { cekTemuan } from './pages/kapasitas.pages';
 import { bukaWeb, jadwalWeb, tglDepan, tungguSinkron } from './pages/ferizy.pages';
 
@@ -30,11 +30,18 @@ let versiBaru = 0;
 let sudahDikembalikan = false;
 
 test.afterAll(async ({ browser }) => {
-  if (!versiBaru || sudahDikembalikan) return;
+  if (sudahDikembalikan || !versiSebelum) return;
   // PENGAMAN: rollback versi uji lewat layar
   const u = test.info().project.use as any;
   const ctx = await browser.newContext({ baseURL: u.baseURL, storageState: u.storageState, viewport: u.viewport });
   try {
+    // 1 Des 2026: nomor versi bisa tidak tercatat bila koneksi putus tepat setelah Simpan → cari versi uji sel ini lewat API
+    if (!versiBaru) {
+      const [kategori, kelas, kapal, kanal] = SEL.split(' · ');
+      versiBaru = await cariVersiUji(ctx.request, versiSebelum, { kategori, kelas, kapal, kanal }, Number(NILAI));
+      if (versiBaru) console.log(`[PENGAMAN] versi uji #${versiBaru} ditemukan lewat API (nomor tidak sempat tercatat)`);
+    }
+    if (!versiBaru) return;
     const r = new RiwayatTarifPage(await ctx.newPage());
     await bukaRiwayatSampaiAda(r, versiBaru);
     if (await r.baris(versiBaru).getByRole('button', { name: 'Rollback' }).count()) {

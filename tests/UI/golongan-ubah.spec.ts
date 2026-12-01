@@ -2,6 +2,7 @@ import { test, expect, type BrowserContextOptions } from '@playwright/test';
 import { GolonganPage, KapalFormGolongan, KATEGORI_TABEL, bersihkanGolonganQA, buatKapalQA, hapusKapalQA, type DataGolongan } from './pages/golongan.pages';
 import { cekTemuan } from './pages/kapasitas.pages';
 import { catatPemulihan } from './pages/pemulihan';
+import { RutePage } from './pages/rute.pages';
 import { bukaWeb, opsiGolonganWeb, tungguSinkron } from './pages/ferizy.pages';
 
 /**
@@ -157,6 +158,68 @@ test.describe('Golongan Kendaraan — siklus data uji', () => {
     }
   });
 
+  /* ---- 1 Des 2026: retest reject Notion "Master data : Golongan kendaraan" ---- */
+  /** Coba simpan golongan uji `d`: kembalikan hasil toast, pesan form, dan apakah tersimpan (lalu DIHAPUS lagi bila tersimpan). */
+  async function cobaSimpan(page: import('@playwright/test').Page, d: DataGolongan) {
+    const p = new GolonganPage(page);
+    await p.goto();
+    await p.bukaTambah();
+    await p.isi(d);
+    const hasil = await p.simpan();
+    const pesan = (await p.form.getByRole('alert').allInnerTexts().catch(() => [])).map((x) => x.trim()).filter(Boolean);
+    if (await p.form.isVisible()) await p.batalForm('Close');
+    await p.goto({ search: d.kode! });
+    const tersimpan = (await p.baris(d.kode!).count()) > 0;
+    if (tersimpan) {
+      await p.aksi(d.kode!, 'Hapus Data');
+      await p.konfirmasiKlik(/^(Hapus|Ya.*)$/);
+      await p.expectToast(/berhasil/i);
+    }
+    return { hasil, pesan, tersimpan };
+  }
+
+  test('[Temuan] GK-T06 nama golongan yang sama dengan golongan lain seharusnya ditolak', async ({ page }) => {
+    test.skip(!(await pastikanGolongan(page)), 'GK-30 gagal, data uji tidak bisa dipulihkan');
+    const kode = AWALAN + acak();
+    const r = await cobaSimpan(page, { ...DATA, kode, urutan: '98' });
+    await cekTemuan(page, {
+      id: 'GK-T06',
+      judul: 'Golongan baru boleh memakai nama yang sudah dipakai golongan lain',
+      langkah: ['Golongan Kendaraan → Tambah', `Golongan ${kode}, Nama "${DATA.nama}" (sama dengan ${KODE})`, 'Simpan'],
+      ekspektasi: 'Ditolak: nama golongan sudah dipakai (supaya di form Kapal tidak ada dua baris bernama sama)',
+      aktual: `${r.hasil}; ${r.tersimpan ? 'TERSIMPAN (lalu dihapus lagi)' : 'tidak tersimpan'}`,
+      cek: async () => expect(r.tersimpan).toBe(false),
+    });
+  });
+
+  test('[Temuan] GK-T07 nomor urutan yang sudah dipakai golongan lain seharusnya ditolak', async ({ page }) => {
+    test.skip(!(await pastikanGolongan(page)), 'GK-30 gagal, data uji tidak bisa dipulihkan');
+    const kode = AWALAN + acak();
+    const r = await cobaSimpan(page, { ...DATA, kode, nama: 'QA AUTO GOL URUT', urutan: DATA.urutan });
+    await cekTemuan(page, {
+      id: 'GK-T07',
+      judul: 'Nomor urutan golongan boleh sama dengan golongan lain',
+      langkah: ['Golongan Kendaraan → Tambah', `Golongan ${kode}, Urutan ${DATA.urutan} (sama dengan ${KODE})`, 'Simpan'],
+      ekspektasi: 'Ditolak: urutan sudah dipakai (posisi di daftar & modul lain jadi pasti)',
+      aktual: `${r.hasil}; ${r.tersimpan ? 'TERSIMPAN (lalu dihapus lagi)' : 'tidak tersimpan'}`,
+      cek: async () => expect(r.tersimpan).toBe(false),
+    });
+  });
+
+  test('[Temuan] GK-T08 panjang maksimal 0 & SUP 0 seharusnya ditandai di form dengan pesan bahasa Indonesia', async ({ page }) => {
+    const kode = AWALAN + acak();
+    const r = await cobaSimpan(page, { kode, nama: 'QA AUTO GOL NOL', kategori: 'Kendaraan Penumpang', panjang: '0', maxPenumpang: '8', sup: '0', urutan: '97' });
+    const semua = `${r.hasil} ${r.pesan.join(' ')}`;
+    await cekTemuan(page, {
+      id: 'GK-T08',
+      judul: 'Panjang 0 & SUP 0 lolos validasi form lalu ditolak server dengan pesan teknis / bahasa Inggris',
+      langkah: ['Golongan Kendaraan → Tambah', `Golongan ${kode}, kategori Kendaraan Penumpang, Panjang maks 0, Nilai SUP 0`, 'Simpan'],
+      ekspektasi: 'Form menandai kolom Panjang & Nilai SUP dengan pesan bahasa Indonesia (tanpa "Max length"/"Sup value"); data tidak tersimpan',
+      aktual: `Toast/hasil: "${r.hasil}"; pesan di form: ${r.pesan.length ? r.pesan.join(' / ') : '(tidak ada)'}; ${r.tersimpan ? 'TERSIMPAN (lalu dihapus lagi)' : 'tidak tersimpan'}`,
+      cek: async () => { expect(r.tersimpan).toBe(false); expect(r.pesan.length, 'kolom ditandai').toBeGreaterThan(0); expect(semua).not.toMatch(/max length|sup value|must be|field/i); },
+    });
+  });
+
   test('[Positif] GK-33 Ubah nama & Nilai SUP → daftar ikut berubah', async ({ page }) => {
     test.skip(!(await pastikanGolongan(page)), 'GK-30 gagal, data uji tidak bisa dipulihkan');
     const p = new GolonganPage(page);
@@ -206,6 +269,31 @@ test.describe('Golongan Kendaraan — siklus data uji', () => {
     await p.filterAktivasi('Nonaktif');
     await expect(p.baris(KODE)).toHaveCount(1);
     expect(await adaDiFormKapal(page, DATA.nama), 'golongan nonaktif tidak boleh muncul di data kapal').toBe(false);
+  });
+
+  // 1 Des 2026 (retest Notion "Golongan nonaktif tetap muncul di Paid Index rute") — form Ubah Rute dibuka lalu ditutup TANPA simpan
+  test('[Temuan] GK-T09 golongan NONAKTIF seharusnya tidak muncul di Paid Index form Ubah Rute', async ({ page }) => {
+    test.skip(!(await pastikanGolongan(page)), 'GK-30 gagal, data uji tidak bisa dipulihkan');
+    const RUTE = process.env.RJ_RUTE_KODE ?? 'LMB-PGA';
+    const r = new RutePage(page);
+    await r.goto({ search: RUTE });
+    const d = await r.bukaDetail(RUTE);
+    await d.btnUbahRute.click();
+    const f = page.getByRole('dialog').last();
+    for (let i = 0; i < 2; i++) { await f.getByRole('button', { name: /^Berikutnya$/ }).last().click(); await page.waitForTimeout(1_200); }
+    const teks = (await f.innerText()).replace(/\s+/g, ' ');
+    const muncul = teks.includes(DATA.nama) || new RegExp(`\\b${KODE}\\b`).test(teks);
+    await cekTemuan(page, {
+      id: 'GK-T09',
+      judul: 'Golongan Nonaktif masih muncul (dan bisa diatur) di Paid Index form Ubah Rute',
+      langkah: [`Golongan Kendaraan → nonaktifkan golongan uji ${KODE} (${DATA.nama})`, `Jadwal Rute → ${RUTE} → Edit Rute & Jadwal → Ubah rute → langkah 3 "Booking & Paid Index"`],
+      ekspektasi: 'Golongan Nonaktif tidak ditawarkan di Paid Index (sama seperti form Kapal)',
+      aktual: muncul ? `${KODE} / "${DATA.nama}" tampil di Paid Index` : 'tidak tampil',
+      cek: async () => expect(muncul).toBe(false),
+    });
+    await page.keyboard.press('Escape');
+    const ya = page.getByRole('alertdialog').getByRole('button', { name: /Ya|Batalkan/ });
+    if (await ya.count()) await ya.first().click();
   });
 
   test('[Dampak] GK-51b golongan Nonaktif → hilang dari pilihan golongan web', async ({ page, browser }) => {

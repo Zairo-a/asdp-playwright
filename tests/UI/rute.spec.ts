@@ -320,7 +320,8 @@ test.describe('Rute — form Tambah (tanpa menyimpan)', () => {
     await p.goto({ search: RUTE });
     const statusDaftar = await p.sel(RUTE, 'Aktivasi');
     const d = await p.bukaDetail(RUTE);
-    const statusDetail = await d.info('Aktifasi');
+    // 1 Des 2026: label sudah dibetulkan dev menjadi "Aktivasi" (dulu typo "Aktifasi") — baca keduanya
+    const statusDetail = (await d.info('Aktivasi')) || (await d.info('Aktifasi'));
     await cekTemuan(page, {
       id: 'RJ-T02',
       judul: 'Status aktivasi di halaman detail rute berbeda dengan di daftar (selalu "Tidak Aktif")',
@@ -328,7 +329,7 @@ test.describe('Rute — form Tambah (tanpa menyimpan)', () => {
       ekspektasi: `"Aktifasi" di detail sama dengan daftar ("${statusDaftar}"); ejaan seharusnya "Aktivasi"`,
       aktual: `Daftar: "${statusDaftar}", detail: "Aktifasi ${statusDetail}"`,
       cek: async () => expect(statusDetail).toBe(statusDaftar),
-      fokus: d.main.getByText('Aktifasi').first(),
+      fokus: d.main.getByText(/Akti[fv]asi/).first(),
     });
   });
 

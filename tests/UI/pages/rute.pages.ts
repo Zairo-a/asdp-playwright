@@ -111,7 +111,7 @@ export class DetailRutePage extends MasterDataPage {
   /** Nilai satu baris info, mis. info('Aktifasi') → "Tidak Aktif". */
   async info(label: string) {
     const teks = (await this.main.innerText()).replace(/\s+/g, ' ');
-    const m = teks.match(new RegExp(esc(label) + ' (.+?) (Status|Batas|Outlet|Aktifasi|Go-show|Kap\\.|Form|Paid|Jeda|Jadwal) '));
+    const m = teks.match(new RegExp(esc(label) + ' (.+?) (Status|Batas|Outlet|Aktifasi|Aktivasi|Go-show|Kap\\.|Form|Paid|Jeda|Jadwal) '));
     return m ? m[1].trim() : '';
   }
 
