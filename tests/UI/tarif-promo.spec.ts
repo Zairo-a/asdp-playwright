@@ -203,4 +203,56 @@ test.describe('Promo — tampilan & form', () => {
     console.log(`[INFO] PR-20 pesan: ${p.join(' / ')}`);
     await expect(m.getByText(/^1\/3$/)).toBeVisible();
   });
+
+  // 1 Des 2026 — edge batas Nilai Promo (%) di form, TIDAK disimpan (simpan promo memang terblokir 403, PR-T01)
+  test('[Edge] PR-21 Nilai Promo (%) Umum: 100 (batas atas) diterima; 101 dibatasi/ditolak; 0 seharusnya ditolak — tidak disimpan', async ({ page }) => {
+    await page.goto('/promo');
+    const m = main(page);
+    await m.getByRole('tab', { name: 'Buat Baru' }).waitFor({ timeout: 40_000 });
+    await m.getByRole('tab', { name: 'Buat Baru' }).click();
+    await m.getByRole('button', { name: /^Umum/ }).first().click();
+    await page.getByRole('dialog').last().getByRole('button', { name: /^Custom/ }).click();
+    await expect(m.getByRole('combobox', { name: 'Satuan nominal' })).toContainText('%');
+    const nilai = m.getByRole('textbox', { name: 'Nilai Promo' });
+    /**
+     * Isi nilai → Selanjutnya → kumpulkan SEMUA pesan (field lain sengaja kosong, jadi selalu ada pesan wajib lain).
+     * Ditolak = muncul pesan tambahan dibanding saat nilai 100 (pembanding), kolom ditandai tidak valid, atau nilainya diubah aplikasi.
+     */
+    const coba = async (v: string) => {
+      await nilai.fill(v);
+      await nilai.blur();
+      const tersisa = await nilai.inputValue();
+      await m.getByRole('button', { name: 'Selanjutnya' }).click();
+      await page.waitForTimeout(800);
+      const pesanSemua = [...new Set((await m.getByRole('alert').allInnerTexts()).map((x) => x.trim()).filter(Boolean))];
+      const invalid = (await nilai.getAttribute('aria-invalid')) === 'true';
+      return { tersisa, pesanSemua, invalid };
+    };
+    const dasar = await coba('100');
+    const hasil: Record<string, string[]> = { '100': [] };
+    const rinci: string[] = [`100% → kolom "${dasar.tersisa}", pesan lain: ${dasar.pesanSemua.length}`];
+    for (const v of ['0', '101']) {
+      const h = await coba(v);
+      const tambahan = h.pesanSemua.filter((x) => !dasar.pesanSemua.includes(x));
+      const alasan = [...tambahan.map((x) => `pesan "${x}"`), ...(h.invalid ? ['kolom ditandai tidak valid'] : []), ...(h.tersisa !== v ? [`nilai diubah jadi "${h.tersisa}"`] : [])];
+      hasil[v] = alasan;
+      rinci.push(`${v}% → ${alasan.length ? `ditolak/dibatasi: ${alasan.join(', ')}` : `diterima apa adanya (kolom "${h.tersisa}", tanpa pesan tambahan)`}`);
+    }
+    await expect(m.getByText(/^1\/3$/)).toBeVisible(); // tetap di langkah 1 (field lain kosong) → tidak ada yang tersimpan
+    const ringkas = rinci.join('; ');
+    console.log(`[INFO] PR-21 ${ringkas}`);
+    expect(dasar.invalid, 'Nilai 100% (batas atas sah) tidak boleh ditandai tidak valid').toBe(false);
+    await cekTemuan(page, {
+      id: 'PR-T10',
+      judul: 'Nilai Promo 0% (diskon nol) diterima tanpa pesan di form [perlu konfirmasi]',
+      langkah: ['Promo → Buat Baru → Umum → Custom', 'Satuan %, Nilai Promo diisi 0 → Selanjutnya'],
+      ekspektasi: 'Nilai 0% ditolak ("minimal 1" / "lebih dari 0"); di atas 100% dibatasi atau ditolak (100% boleh)',
+      aktual: ringkas,
+      cek: async () => {
+        expect(hasil['0'].length, '0% harus ditolak').toBeGreaterThan(0);
+        expect(hasil['101'].length, '101% harus ditolak / dibatasi').toBeGreaterThan(0);
+      },
+      fokus: nilai,
+    });
+  });
 });

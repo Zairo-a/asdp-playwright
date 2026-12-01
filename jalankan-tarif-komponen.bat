@@ -3,6 +3,7 @@ REM ============================================================
 REM  Jalankan test TARIF FASE 2: PAJAK, KOMPONEN TARIF ^& COA, GRUP KOMPONEN
 REM   Isi: tampilan ^& form (baca). Aksi: pajak QA (Antarctica, dicatat saja) + versi tarif terjadwal -^> ubah -^> batalkan,
 REM   komponen QA, grup QA (urutan hitung), aktif/nonaktif, hapus massal. SEMUA data QA dihapus lagi.
+REM   (Gabungan semua menu.) Per menu: jalankan-pajak.bat, jalankan-komponen-tarif.bat, jalankan-grup-komponen.bat
 REM  1) Login ulang otomatis -> sesi baru disimpan ke auth.json
 REM  2) Test read-only, lalu test ubah data QA (dengan pembersihan otomatis)
 REM  3) Buka laporan

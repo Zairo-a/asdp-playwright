@@ -2,6 +2,7 @@
 REM ============================================================
 REM  Jalankan test TARIF FASE 3: MARKUP, VOUCHER, PROMO
 REM   Isi: tampilan, template, validasi form, 12 jenis promo dibuka. Percobaan simpan 1x per modul (25 Nov: 403 Forbidden dari server/WAF). Data QA dihapus lagi.
+REM   (Gabungan semua menu.) Per menu: jalankan-markup.bat, jalankan-voucher.bat, jalankan-promo.bat
 REM  1) Login ulang otomatis -> sesi baru disimpan ke auth.json
 REM  2) Test read-only, lalu test ubah data QA (dengan pembersihan otomatis)
 REM  3) Buka laporan

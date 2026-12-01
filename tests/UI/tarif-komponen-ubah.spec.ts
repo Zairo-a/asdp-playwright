@@ -87,6 +87,19 @@ test.describe('Pajak — negatif & aksi', () => {
     expect((await barisTarifAPI(page.request, 'taxes', PJ + 'X')).length, 'tidak ada yang tersimpan').toBe(0);
   });
 
+  // 1 Des 2026 — edge: batas bawah & atas yang SAH (0 dan 100) harus diterima (pasangan PJ-11 yang menolak -1 / 101)
+  test('[Edge] PJ-13 Tarif awal tepat 0% dan 100% (batas) → tersimpan: 0,00% & 100,00%', async ({ page }) => {
+    const p = new PajakPage(page);
+    for (const [akhiran, tarif, tampil] of [['A', '0', '0,00%'], ['B', '100', '100,00%']] as const) {
+      await p.goto();
+      await p.bukaTambah();
+      await p.isi({ negara: 'Antarctica', kode: PJ + akhiran, nama: `QA Pajak batas ${tarif}%`, perlakuan: 'Dicatat saja', tarif, dari: BERLAKU });
+      expect(await p.simpan(), `tarif ${tarif}% harus diterima`).toMatch(/berhasil/i);
+      await p.goto({ search: PJ + akhiran });
+      await expect(p.barisKode(PJ + akhiran), `tarif ${tarif}% tampil ${tampil}`).toContainText(tampil);
+    }
+  });
+
   test('[Positif] PJ-20 Tambah pajak QA (Antarctica, Dicatat saja, 5%, berlaku hari ini) → baris: 5,00%, ATA, v1, Aktif', async ({ page }) => {
     const p = new PajakPage(page);
     await p.goto();
@@ -409,6 +422,22 @@ test.describe('Grup Komponen — negatif & aksi', () => {
     });
     await p.goto();
     expect(await p.totalData()).toBe(awal);
+  });
+
+  // 1 Des 2026 — edge: grup paling sederhana = hanya "Tarif Dasar" (tanpa komponen QA) → sah & tersimpan
+  test('[Edge] GR-13 grup hanya berisi "Tarif Dasar" (1 baris) → tersimpan, urutan "1 Tarif Dasar"', async ({ page }) => {
+    const p = new GrupKomponenPage(page);
+    const kode = `QA_GR${U}T`;
+    await p.goto();
+    await p.bukaTambah();
+    await p.kode.fill(kode);
+    await p.nama.fill(`QA Grup ${U} hanya tarif dasar`);
+    await p.tambahKomponen('Tarif Dasar');
+    expect(await p.urutanForm()).toEqual(['Tarif Dasar']);
+    expect(await p.simpan()).toMatch(/berhasil/i);
+    await p.goto({ search: kode });
+    await expect(p.barisKode(kode)).toContainText(/1\s*Tarif Dasar/);
+    await expect(p.barisKode(kode)).not.toContainText(/2\s/);
   });
 
   test('[Negatif] GR-12 komponen persen (A, 10%) diletakkan SEBELUM Tarif Dasar → ditolak "harus diletakkan setelah Tarif Dasar"', async ({ page }) => {

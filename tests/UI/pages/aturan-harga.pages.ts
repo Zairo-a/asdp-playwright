@@ -105,7 +105,7 @@ export class AturanHargaPage {
     await this.fBtn(tombol).click();
     const pop = this.page.locator('[data-slot="popover-content"]').last();
     await expect(pop).toBeVisible();
-    const target = pop.getByRole('button', { name: new RegExp(`${labelTanggal(d)}$`) });
+    const target = pop.getByRole('button', { name: new RegExp(`(^| )${labelTanggal(d)}$`) });
     for (let i = 0; i < 24 && !(await target.isVisible()); i++) {
       await pop.getByRole('button', { name: 'Ke bulan berikutnya' }).click();
       await this.page.waitForTimeout(200);
@@ -120,7 +120,7 @@ export class AturanHargaPage {
     await this.fBtn(tombol).click();
     const pop = this.page.locator('[data-slot="popover-content"]').last();
     await expect(pop).toBeVisible();
-    const target = pop.getByRole('button', { name: new RegExp(`${labelTanggal(d)}$`) });
+    const target = pop.getByRole('button', { name: new RegExp(`(^| )${labelTanggal(d)}$`) });
     for (let i = 0; i < 24 && !(await target.isVisible()); i++) {
       await pop.getByRole('button', { name: 'Ke bulan sebelumnya' }).click();
       await this.page.waitForTimeout(200);

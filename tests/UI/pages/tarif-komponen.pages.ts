@@ -103,7 +103,7 @@ class TarifMaster extends MasterDataPage {
     await tombol.click();
     const pop = this.popover.last();
     await expect(pop).toBeVisible();
-    const target = pop.getByRole('button', { name: new RegExp(`${label}$`) });
+    const target = pop.getByRole('button', { name: new RegExp(`(^| )${label}$`) });
     for (let i = 0; i < 24 && !(await target.isVisible()); i++) {
       await pop.getByRole('button', { name: 'Ke bulan berikutnya' }).click();
       await this.page.waitForTimeout(200);
