@@ -144,6 +144,20 @@ test.describe('Penjadwalan — aksi pada jadwal uji tanggal jauh', () => {
     await p.dialog.getByRole('button', { name: 'Close' }).click();
   });
 
+  // 1 Des 2026 — edge: nilai terkecil yang SAH untuk estimasi delay (0 & negatif ditolak, lihat JD-11)
+  test('[Edge] JD-36 Tandai Delay tepat 1 menit (minimum sah) → berhasil & muncul di filter Terlambat; Batalkan Delay → hilang', async ({ page }) => {
+    const p = new PenjadwalanPage(page);
+    await p.goto(TGL);
+    await p.aksiBaris(KODE, 'Tandai Delay');
+    await p.dialog.getByRole('spinbutton', { name: 'Estimasi Keterlambatan (menit)' }).fill('1');
+    await p.dialog.getByRole('textbox', { name: 'Keterangan' }).fill('QA AUTO delay 1 menit — dibatalkan');
+    await p.dialog.getByRole('button', { name: 'Konfirmasi', exact: true }).click();
+    expect(await p.bacaToast()).toMatch(/berhasil/i);
+    expect(await adaDiFilter(p, 'Terlambat'), 'delay 1 menit tercatat (muncul di filter Terlambat)').toBe(true);
+    expect(await massal(p, 'Batalkan Delay')).toMatch(/berhasil/i);
+    expect(await adaDiFilter(p, 'Terlambat')).toBe(false);
+  });
+
   test('[Positif] JD-35 sesudah semua aksi: baris jadwal sama seperti sebelum diuji (aktif, online, tidak hold, tidak delay)', async ({ page }) => {
     const p = new PenjadwalanPage(page);
     for (const s of ['Hold', 'Offline', 'Nonaktif', 'Terlambat']) expect(await adaDiFilter(p, s), `masih ${s}`).toBe(false);

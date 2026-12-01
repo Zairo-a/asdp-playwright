@@ -225,6 +225,50 @@ test.describe('Kendaraan — aksi', () => {
     await expect(p.barisTeks(KODE)).toContainText('Nonaktif');
   });
 
+  // 1 Des 2026 — dampak ke Penjadwalan (terbukti di video VID-KD-01). Form "Atur Kendaraan & Kru" hanya DIBUKA, tidak disimpan.
+  test('[Dampak] KD-27 kendaraan Aktif muncul di pilihan "Kendaraan" Penjadwalan (Atur Kendaraan & Kru); Nonaktif → tidak ditawarkan', async ({ page }) => {
+    test.skip(!ok, 'KD-20 gagal');
+    const TGL = process.env.JD_TGL_AKSI ?? '2027-05-09';
+    const JADWAL = process.env.JD_KODE ?? 'LMB-PGA-2100';
+    /** Buka Penjadwalan → jadwal → Atur Kendaraan & Kru → pilihan Kendaraan, cari KODE → ada? (dialog ditutup tanpa simpan) */
+    const diPenjadwalan = async () => {
+      await page.goto(`/scheduling?date=${TGL}`);
+      const m = page.locator('main:not(:has(main))');
+      await expect(m.getByText('Jadwal Dibuka', { exact: true })).toBeVisible({ timeout: 30_000 });
+      await m.locator('tbody tr').filter({ hasText: JADWAL }).first().getByRole('button', { name: new RegExp(`^Atur Kendaraan & Kru ${JADWAL}`) }).click();
+      const dlg = page.locator('[data-slot="dialog-content"][data-state="open"]:visible, [data-slot="sheet-content"][data-state="open"]:visible').last();
+      await expect(dlg).toBeVisible();
+      await dlg.getByRole('combobox', { name: 'Kendaraan', exact: true }).click();
+      const cari = page.locator('[data-slot="popover-content"]:visible input').first();
+      if (await cari.count()) await cari.fill(KODE);
+      await page.waitForTimeout(1_500);
+      const ada = (await page.getByRole('option', { name: new RegExp(KODE, 'i') }).count()) > 0;
+      await page.keyboard.press('Escape');
+      await dlg.getByRole('button', { name: 'Batal', exact: true }).click().catch(() => {});
+      const k = page.getByRole('button', { name: /^Ya, batalkan$/i });
+      if (await k.isVisible().catch(() => false)) await k.click();
+      return ada;
+    };
+    const p = hal(page);
+    await p.goto({ search: KODE });
+    expect((await p.aksiBaris(KODE, 'Aktifkan')).toast).toMatch(/berhasil/i);
+    try {
+      expect(await diPenjadwalan(), `kendaraan Aktif ${KODE} harus ditawarkan di Penjadwalan`).toBe(true);
+    } finally {
+      await p.goto({ search: KODE });
+      expect((await p.aksiBaris(KODE, 'Nonaktifkan')).toast).toMatch(/berhasil/i);
+    }
+    const masih = await diPenjadwalan();
+    await cekTemuan(page, {
+      id: 'KD-T04',
+      judul: 'Kendaraan Nonaktif masih ditawarkan di pilihan Kendaraan Penjadwalan [perlu konfirmasi]',
+      langkah: [`Kendaraan → ${KODE} → Nonaktifkan`, `Penjadwalan ${TGL} → ${JADWAL} → Atur Kendaraan & Kru → pilihan Kendaraan`],
+      ekspektasi: 'Kendaraan nonaktif tidak bisa dipilih untuk jadwal',
+      aktual: masih ? 'Masih ditawarkan' : 'Tidak ditawarkan',
+      cek: async () => expect(masih).toBe(false),
+    });
+  });
+
   test('[Positif] KD-26 Hapus massal 2 kendaraan QA → Batal (tetap) → Hapus → hilang', async ({ page }) => {
     test.skip(!ok, 'KD-20 gagal');
     const p = hal(page);

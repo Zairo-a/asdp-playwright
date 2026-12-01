@@ -29,9 +29,10 @@ async function bersihkan(playwright: any) {
   const u = test.info().project.use as any;
   const req = await playwright.request.newContext({ baseURL: u.baseURL, storageState: u.storageState });
   try {
-    const qa = (await rolesAPI(req, 'QA ROLE')).filter((x) => /^QA ROLE/.test(String(x.name)));
+    // /i: termasuk role huruf kecil dari RL-12 bila sampai tersimpan
+    const qa = (await rolesAPI(req, 'QA ROLE')).filter((x) => /^QA ROLE/i.test(String(x.name)));
     for (const x of qa) await req.fetch('/api/proxy/cms/roles/action', { method: 'POST', headers: H, data: JSON.stringify({ action: 'delete', ids: String(x.id) }) });
-    const sisa = (await rolesAPI(req, 'QA ROLE')).filter((x) => /^QA ROLE/.test(String(x.name))).length;
+    const sisa = (await rolesAPI(req, 'QA ROLE')).filter((x) => /^QA ROLE/i.test(String(x.name))).length;
     if (qa.length) console.log(`[PENGAMAN] hapus ${qa.length} role QA; sisa ${sisa}`);
   } finally { await req.dispose(); }
 }
@@ -83,6 +84,31 @@ test.describe('Role — aksi', () => {
     await p.tutup().catch(() => {});
     expect(h).not.toMatch(/berhasil/i);
     expect((await rolesAPI(page.request, ROLE)).filter((x) => x.name === ROLE)).toHaveLength(1);
+  });
+
+  // 1 Des 2026 — edge: nama role sama dengan role yang ada tetapi beda huruf besar/kecil
+  test('[Edge] RL-12 nama role sama tapi huruf kecil ("qa role …") → seharusnya ditolak (dianggap nama yang sama)', async ({ page }) => {
+    test.skip(!ok, 'RL-20 gagal');
+    const kecil = ROLE.toLowerCase();
+    const p = hal(page);
+    await p.goto();
+    await p.bukaTambah();
+    await p.form.getByRole('textbox', { name: 'Nama Role' }).fill(kecil);
+    const h = await p.simpan();
+    await p.tutup().catch(() => {});
+    const ganda = (await rolesAPI(page.request, ROLE)).filter((x) => String(x.name).toLowerCase() === kecil);
+    // pengaman: kalau ikut tersimpan, hapus role huruf kecil itu sekarang juga (role asli QA tetap)
+    for (const x of ganda.filter((y) => String(y.name) === kecil)) {
+      await page.request.fetch('/api/proxy/cms/roles/action', { method: 'POST', headers: H, data: JSON.stringify({ action: 'delete', ids: String(x.id) }) });
+    }
+    await cekTemuan(page, {
+      id: 'RL-T02',
+      judul: 'Nama role yang sama tetapi beda huruf besar/kecil bisa disimpan (role kembar)',
+      langkah: [`Role → Tambah → Nama Role "${kecil}" (sudah ada "${ROLE}") → Simpan`],
+      ekspektasi: 'Ditolak: nama role sudah ada (tidak peka huruf besar/kecil)',
+      aktual: `Hasil simpan: "${h}"; role bernama sama (abaikan huruf besar/kecil): ${ganda.length}`,
+      cek: async () => expect(ganda.length).toBe(1),
+    });
   });
 
   test('[Positif] RL-21 Edit Role: level 1 & Daftarkan Perangkat ON → tersimpan; lalu dikembalikan', async ({ page }) => {

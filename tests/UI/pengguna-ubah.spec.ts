@@ -47,6 +47,21 @@ test.describe('Pengguna — tampilan (baca)', () => {
     expect(bacaTeksFile((await dl.path())!)).toContain('dev_asdp');
   });
 
+  // 1 Des 2026 — edge pencarian: kata kunci HURUF BESAR untuk username huruf kecil (baca saja)
+  test('[Edge] PG-04 cari username dengan HURUF BESAR ("DEV_ASDP") → akun dev_asdp tetap ditemukan', async ({ page }) => {
+    const p = hal(page);
+    await p.goto({ search: 'DEV_ASDP' });
+    const n = await p.barisTeks('dev_asdp').count();
+    await cekTemuan(page, {
+      id: 'PG-T03',
+      judul: 'Pencarian Pengguna peka huruf besar/kecil: "DEV_ASDP" tidak menemukan akun dev_asdp',
+      langkah: ['Pengguna → kolom Cari data… → ketik "DEV_ASDP"'],
+      ekspektasi: 'Akun dev_asdp tetap tampil (pencarian tidak peka huruf besar/kecil, seperti modul lain)',
+      aktual: `${n} baris dev_asdp ditemukan`,
+      cek: async () => expect(n).toBe(1),
+    });
+  });
+
   test('[Negatif] PG-03 wizard: langkah 1 kosong → NRP & Nama wajib; langkah 2 kosong → Username, Email, Password, Role, Outlet wajib (tidak disimpan)', async ({ page }) => {
     const p = hal(page);
     await p.goto();
