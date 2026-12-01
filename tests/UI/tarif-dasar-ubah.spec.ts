@@ -20,7 +20,8 @@ test.skip(process.env.ALLOW_WRITE !== '1', 'Set ALLOW_WRITE=1 untuk menjalankan 
 
 const RUTE_ID = process.env.TR_RUTE_ID ?? '82';
 const RUTE = process.env.TR_RUTE ?? 'LMB-PGA';
-const SEL = process.env.TR_SEL ?? 'Lansia · BISNIS · Water Taxi · ONLINE';
+// 30 Nov 2026: dipindah dari 'Lansia · BISNIS · Water Taxi · ONLINE' (kini berisi Rp 12.345 sejak video Tarif Dasar, TR-T11)
+const SEL = process.env.TR_SEL ?? 'Lansia · EKONOMI · Water Taxi · ONLINE';
 const NILAI = '12345';
 const NILAI_TAMPIL = '12.345';
 let kosongAwal = -1;

@@ -17,7 +17,8 @@ import { bukaWeb, jadwalWeb, tglDepan } from './pages/ferizy.pages';
 
 const RUTE_ID = process.env.TR_RUTE_ID ?? '82';
 const RUTE = process.env.TR_RUTE ?? 'LMB-PGA';
-const SEL_KOSONG = process.env.TR_SEL ?? 'Lansia · BISNIS · Water Taxi · ONLINE';
+// 30 Nov 2026: dipindah dari 'Lansia · BISNIS · Water Taxi · ONLINE' (kini berisi Rp 12.345, TR-T11)
+const SEL_KOSONG = process.env.TR_SEL ?? 'Lansia · EKONOMI · Water Taxi · ONLINE';
 const bagian = (nama: string) => nama.split(' · ').map((x) => x.trim());
 
 test.describe('Tarif Dasar — tampilan matriks', () => {
@@ -138,8 +139,8 @@ test.describe('Tarif Dasar — aksi Unggah (Import), TANPA diajukan', () => {
     const ubah = path.join(dir, 'template-negatif.xlsx');
     await dl.saveAs(asli);
     const helper = path.join(process.cwd(), 'tests', 'helpers', 'isi-sel-xlsx.py');
-    // sel kosong yang sama dengan SEL_KOSONG: Lansia [LNS] · BISNIS [28] · Water Taxi - ONLINE [5|2]
-    const alamat = execFileSync('python', ['-I', helper, asli, ubah, 'Pejalan kaki', '[LNS]', '[28]', '[5|2]', '-1'], { encoding: 'utf8' }).trim();
+    // sel kosong yang sama dengan SEL_KOSONG: Lansia [LNS] · EKONOMI [27] · Water Taxi - ONLINE [5|2]
+    const alamat = execFileSync('python', ['-I', helper, asli, ubah, 'Pejalan kaki', '[LNS]', '[27]', '[5|2]', '-1'], { encoding: 'utf8' }).trim();
     console.log(`[INFO] TR-08 sel diubah ke -1: ${alamat}`);
     await page.reload();
     const { d } = await bukaImport(page);
