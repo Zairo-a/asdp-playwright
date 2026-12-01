@@ -3,7 +3,7 @@ REM ============================================================
 REM  Jalankan SEMUA test CMS (UI) - 3 kelompok, login ulang sebelum tiap kelompok
 REM   Kelompok 1: master data ^& katalog  (Pelabuhan, Rute, Golongan, Kapal, Kelas, Kategori, Perusahaan, Cabang,
 REM               Jenis Kapal, Kendaraan, Kru, Limit Transaksi, Grup Jadwal, Menu Restoran)
-REM               + test API Cabang (branch-*.spec.ts, 117 test) dengan laporan sendiri
+REM               + test API (branch-*.spec.ts + tests\API\*.spec.ts) dengan laporan sendiri
 REM   Kelompok 2: tarif, kuota, notifikasi, layanan pelanggan, akses ^& refund
 REM               (Tarif Dasar, Template Alokasi, Komponen/Grup/Pajak, Markup/Voucher/Promo, Aturan Harga, Notifikasi,
 REM                SKPT, Transfer, Penambahan Kuota, Customer Care, Role ^& Izin, Pengguna, Konfigurasi Refund, Refund ^& FM)
@@ -23,8 +23,8 @@ call npx playwright test --project=ui pelabuhan rute golongan "UI.kapal" "UI.kel
 copy /y "hasil\laporan-terbaru.html" "hasil\laporan-semua-1-masterdata.html" >nul 2>&1
 copy /y "hasil\kualitas-terbaru.md" "hasil\kualitas-semua-1-masterdata.md" >nul 2>&1
 echo.
-echo [Kelompok 1/3] Test API Cabang...
-call npx playwright test --project=api branch-
+echo [Kelompok 1/3] Test API (Cabang + folder tests\API)...
+call npx playwright test --project=api branch- "API."
 copy /y "hasil\laporan-terbaru.html" "hasil\laporan-semua-1b-api-cabang.html" >nul 2>&1
 copy /y "hasil\kualitas-terbaru.md" "hasil\kualitas-semua-1b-api-cabang.md" >nul 2>&1
 
