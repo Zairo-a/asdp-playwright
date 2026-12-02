@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ASDP QA Dashboard</title>
+<!--
+  ASDP QA DASHBOARD — versi pertama (2 Des 2026)
+  Halaman statis: buka dengan klik dua kali (tanpa server, tanpa install, tanpa database).
+  Sumber data: hasil\kualitas-terbaru.json (atau kualitas-<tanggal>.json) yang ditulis kualitas-reporter.ts.
+  Cara pakai: seret file JSON ke halaman, atau klik "Pilih file". Boleh beberapa file sekaligus → pilih run di daftar.
+  Halaman ini HANYA MEMBACA file yang dipilih; tidak mengirim data ke mana pun & tidak mengubah file apa pun.
+  Screenshot bukti ditautkan ke ..\hasil\<path bukti> (file asli tidak disalin).
+-->
+<style>
+  :root{--bg:#f6f7f9;--panel:#fff;--teks:#1b1f23;--redup:#5f6b76;--garis:#d8dee4;--aksen:#0b5cad;
+    --pass:#1a7f37;--temuan:#bc4c00;--flaky:#8250df;--fail:#cf222e;--blocked:#6e7781;--berantai:#9a6700;--eksplorasi:#0969da}
+  @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#0f1318;--panel:#171c22;--teks:#e6edf3;--redup:#9aa7b3;--garis:#2d343c;--aksen:#58a6ff;
+    --pass:#3fb950;--temuan:#f0883e;--flaky:#bc8cff;--fail:#ff7b72;--blocked:#8b949e;--berantai:#d29922;--eksplorasi:#79c0ff}}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Segoe UI",Arial,sans-serif;background:var(--bg);color:var(--teks);font-size:14px}
+  header{padding:18px 24px;border-bottom:1px solid var(--garis);background:var(--panel);display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+  header h1{font-size:20px;margin:0}
+  header .sub{color:var(--redup);font-size:13px}
+  main{max-width:1280px;margin:0 auto;padding:20px 16px 48px}
+  .muat{border:2px dashed var(--garis);border-radius:10px;background:var(--panel);padding:28px;text-align:center}
+  .muat.aktif{border-color:var(--aksen)}
+  .muat b{font-size:16px}
+  .muat p{color:var(--redup);margin:8px 0 14px}
+  button,.tombol,select,input[type=search]{font:inherit;color:var(--teks);background:var(--panel);border:1px solid var(--garis);border-radius:6px;padding:7px 12px}
+  .tombol{cursor:pointer;display:inline-block}
+  .tombol.utama{background:var(--aksen);border-color:var(--aksen);color:#fff}
+  .baris-atas{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:16px 0 10px}
+  .baris-atas .waktu{font-size:16px;font-weight:600}
+  .kartu-baris{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin:12px 0 18px}
+  .kartu{background:var(--panel);border:1px solid var(--garis);border-left:5px solid var(--warna,var(--garis));border-radius:8px;padding:10px 12px;cursor:pointer}
+  .kartu.pilih{outline:2px solid var(--warna)}
+  .kartu .angka{font-size:26px;font-weight:700;color:var(--warna,var(--teks))}
+  .kartu .label{color:var(--redup);font-size:12px}
+  .metrik{display:flex;gap:18px;flex-wrap:wrap;color:var(--redup);margin-bottom:6px}
+  .metrik b{color:var(--teks)}
+  .catatan{font-size:12px;color:var(--redup);margin:4px 0 16px}
+  .saring{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+  .saring input[type=search]{flex:1;min-width:220px}
+  table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--garis);border-radius:8px;overflow:hidden}
+  th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--garis);vertical-align:top}
+  th{font-size:12px;color:var(--redup);background:var(--bg);position:sticky;top:0}
+  td.no{color:var(--redup);width:44px}
+  .lencana{display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;color:#fff;background:var(--warna);white-space:nowrap}
+  .jenis{font-size:11px;color:var(--redup);border:1px solid var(--garis);border-radius:4px;padding:0 5px;margin-right:4px;white-space:nowrap}
+  .berkas{color:var(--redup);font-size:12px}
+  details{margin-top:6px}
+  summary{cursor:pointer;color:var(--temuan);font-size:12px}
+  pre{white-space:pre-wrap;background:var(--bg);border:1px solid var(--garis);border-radius:6px;padding:8px;font-size:12px;margin:6px 0}
+  .bukti a{font-size:12px;color:var(--aksen);margin-right:10px}
+  .alasan{font-size:12px;color:var(--redup);margin-top:4px}
+  .kosong{color:var(--redup);padding:20px;text-align:center}
+  .tersembunyi{display:none}
+  td{overflow-wrap:anywhere}
+  select{max-width:100%}
+  pre{overflow-x:auto}
+  @media (max-width:640px){header{padding:14px 16px}th:nth-child(4),td:nth-child(4){display:none}td.no{width:auto}.metrik{gap:8px 14px}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>ASDP QA Dashboard</h1>
+    <div class="sub">Hasil automation Playwright CMS ASDP · versi pertama (baca file hasil, tanpa server)</div>
+  </div>
+</header>
+<main>
+  <div class="muat" id="muat">
+    <b>Seret file hasil ke sini</b>
+    <p>File: <code>hasil\kualitas-terbaru.json</code> atau <code>hasil\kualitas-&lt;tanggal&gt;.json</code> — boleh beberapa file sekaligus</p>
+    <label class="tombol utama">Pilih file<input type="file" id="pilih" accept=".json,application/json" multiple hidden></label>
+    <p id="galat" style="color:var(--fail)"></p>
+  </div>
+
+  <section id="isi" class="tersembunyi">
+    <div class="baris-atas">
+      <span class="waktu" id="judulRun"></span>
+      <select id="pilihRun" title="Pilih run" class="tersembunyi"></select>
+      <label class="tombol">Muat file lain<input type="file" id="pilih2" accept=".json,application/json" multiple hidden></label>
+    </div>
+    <div class="metrik" id="metrik"></div>
+    <div class="catatan">Execution pass rate = (PASS + PASS_TEMUAN + FLAKY) ÷ test yang menilai · Clean pass rate = PASS murni ÷ test yang menilai. Hijau tidak berarti tidak ada bug — lihat PASS + TEMUAN.</div>
+    <div class="kartu-baris" id="kartu"></div>
+
+    <h2 style="font-size:16px;margin:18px 0 6px">Daftar test case <span id="jumlahTampil" class="berkas"></span></h2>
+    <div class="saring">
+      <input type="search" id="cari" placeholder="Cari nama test, ID (mis. PJ-T04), atau berkas…">
+      <select id="saringJenis">
+        <option value="">Semua jenis</option>
+        <option>Positif</option><option>Negatif</option><option>Edge</option><option>Dampak</option><option>Temuan</option><option>Lainnya</option>
+      </select>
+      <select id="saringStatus"><option value="">Semua status</option></select>
+      <button id="reset">Reset filter</button>
+    </div>
+    <table>
+      <thead><tr><th>No</th><th>Status</th><th>Test</th><th>Berkas</th></tr></thead>
+      <tbody id="tabel"></tbody>
+    </table>
+  </section>
+</main>
+
+<script>
+const STATUS = {
+  PASS:          { label: 'PASS',            warna: 'var(--pass)',      ket: 'Lulus, tanpa temuan' },
+  PASS_TEMUAN:   { label: 'PASS + TEMUAN',   warna: 'var(--temuan)',    ket: 'Lulus tapi mencatat temuan (bug terbuka / perlu konfirmasi)' },
+  FLAKY:         { label: 'FLAKY',           warna: 'var(--flaky)',     ket: 'Gagal lalu lulus saat diulang' },
+  FAIL:          { label: 'FAIL',            warna: 'var(--fail)',      ket: 'Gagal (perlu dicek, belum tentu bug)' },
+  BLOCKED:       { label: 'BLOCKED',         warna: 'var(--blocked)',   ket: 'Dilewati karena prasyarat (mis. ALLOW_WRITE, akun pemeriksa)' },
+  SKIP_BERANTAI: { label: 'SKIP BERANTAI',   warna: 'var(--berantai)',  ket: 'Dilewati karena test sebelumnya gagal' },
+  EKSPLORASI:    { label: 'EKSPLORASI',      warna: 'var(--eksplorasi)', ket: 'Hanya mencetak, belum menilai' },
+};
+const URUT = Object.keys(STATUS);
+const runs = [];          // { nama, data }
+let aktif = null;         // run yang sedang ditampilkan
+let saringKartu = '';
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const jenisDari = (nama) => (nama.match(/\[(Positif|Negatif|Edge|Dampak|Temuan)[^\]]*\]/i)?.[1] ?? 'Lainnya').replace(/^./, (c) => c.toUpperCase());
+const idTest = (nama) => nama.match(/\b[A-Z]{2,5}-[A-Z]?\d+[A-Z]?\b/)?.[0] ?? '';
+
+/** Muat satu atau beberapa file JSON hasil kualitas-reporter. */
+async function muatFile(daftar) {
+  $('galat').textContent = '';
+  const gagal = [];
+  for (const f of daftar) {
+    try {
+      const data = JSON.parse(await f.text());
+      if (!data?.ringkasan || !Array.isArray(data?.baris)) throw new Error('bukan file kualitas');
+      const lama = runs.findIndex((r) => r.nama === f.name);
+      if (lama >= 0) runs.splice(lama, 1);
+      runs.push({ nama: f.name, data });
+    } catch (e) { gagal.push(`${f.name} (${e.message})`); }
+  }
+  if (gagal.length) $('galat').textContent = `Tidak bisa dibaca: ${gagal.join(', ')}. Pilih file kualitas-*.json dari folder hasil.`;
+  if (!runs.length) return;
+  runs.sort((a, b) => a.nama.localeCompare(b.nama));
+  isiPilihanRun();
+  tampilkan(runs[runs.length - 1]);
+}
+window.muatData = (nama, data) => { runs.push({ nama, data }); isiPilihanRun(); tampilkan(runs[runs.length - 1]); }; // untuk uji otomatis
+
+function isiPilihanRun() {
+  const sel = $('pilihRun');
+  sel.innerHTML = runs.map((r, i) => `<option value="${i}">${esc(r.data.ringkasan.waktu)} — ${esc(r.nama)} (${r.data.ringkasan.total} test)</option>`).join('');
+  sel.classList.toggle('tersembunyi', runs.length < 2);
+}
+
+function tampilkan(run) {
+  aktif = run;
+  saringKartu = '';
+  const r = run.data.ringkasan;
+  $('muat').classList.add('tersembunyi');
+  $('isi').classList.remove('tersembunyi');
+  $('pilihRun').value = String(runs.indexOf(run));
+  $('judulRun').textContent = `Run ${r.waktu}`;
+  $('metrik').innerHTML = [
+    `Total test: <b>${r.total}</b>`, `Dijalankan: <b>${r.dijalankan}</b>`, `Menilai: <b>${r.menilai}</b>`,
+    `Execution pass rate: <b>${esc(r.executionPassRate)}</b>`, `Clean pass rate: <b>${esc(r.cleanPassRate)}</b>`,
+    `Defect unik: <b>${r.defectUnik}</b>`, `File: <b>${esc(run.nama)}</b>`,
+  ].join('');
+  $('saringStatus').innerHTML = '<option value="">Semua status</option>' + URUT.map((s) => `<option value="${s}">${STATUS[s].label}</option>`).join('');
+  gambarKartu();
+  gambarTabel();
+}
+
+function gambarKartu() {
+  const r = aktif.data.ringkasan;
+  $('kartu').innerHTML = URUT.map((s) => `
+    <div class="kartu ${saringKartu === s ? 'pilih' : ''}" style="--warna:${STATUS[s].warna}" data-status="${s}" title="${esc(STATUS[s].ket)} — klik untuk menyaring">
+      <div class="angka">${r.status?.[s] ?? 0}</div><div class="label">${STATUS[s].label}</div>
+    </div>`).join('');
+  document.querySelectorAll('.kartu').forEach((k) => k.addEventListener('click', () => {
+    saringKartu = saringKartu === k.dataset.status ? '' : k.dataset.status;
+    $('saringStatus').value = saringKartu;
+    gambarKartu(); gambarTabel();
+  }));
+}
+
+function gambarTabel() {
+  const kata = $('cari').value.trim().toLowerCase();
+  const jenis = $('saringJenis').value;
+  const status = $('saringStatus').value;
+  const semua = aktif.data.baris.map((b, i) => ({ ...b, no: i + 1 }));
+  const tampil = semua.filter((b) =>
+    (!status || b.status === status) &&
+    (!jenis || jenisDari(b.nama) === jenis) &&
+    (!kata || `${b.nama} ${b.berkas} ${(b.temuan ?? []).join(' ')}`.toLowerCase().includes(kata)));
+  $('jumlahTampil').textContent = `(${tampil.length} dari ${semua.length})`;
+  $('tabel').innerHTML = tampil.length ? tampil.map((b) => {
+    const st = STATUS[b.status] ?? { label: b.status, warna: 'var(--redup)' };
+    const temuan = (b.temuan ?? []).length
+      ? `<details><summary>${b.temuan.length} temuan</summary>${b.temuan.map((t) => `<pre>${esc(t)}</pre>`).join('')}</details>` : '';
+    const bukti = (b.bukti ?? []).length
+      ? `<div class="bukti">${b.bukti.map((p) => `<a href="../hasil/${esc(p)}" target="_blank" rel="noopener">📷 ${esc(p.split('/').pop())}</a>`).join('')}</div>` : '';
+    const alasan = b.alasan ? `<div class="alasan">Alasan: ${esc(b.alasan)}</div>` : '';
+    const ulang = b.percobaan > 1 ? `<div class="alasan">${b.percobaan} kali percobaan</div>` : '';
+    const id = idTest(b.nama);
+    return `<tr>
+      <td class="no">${b.no}</td>
+      <td><span class="lencana" style="--warna:${st.warna}">${esc(st.label)}</span></td>
+      <td><span class="jenis">${jenisDari(b.nama)}</span>${id ? `<b>${esc(id)}</b> ` : ''}${esc(b.nama.replace(/\s*>\s*/g, ' › '))}${temuan}${bukti}${alasan}${ulang}</td>
+      <td class="berkas">${esc(b.berkas)}</td>
+    </tr>`;
+  }).join('') : '<tr><td colspan="4" class="kosong">Tidak ada test yang cocok dengan filter.</td></tr>';
+}
+
+// Seret & pilih file
+const zona = $('muat');
+['dragenter', 'dragover'].forEach((e) => document.addEventListener(e, (ev) => { ev.preventDefault(); zona.classList.add('aktif'); }));
+['dragleave', 'drop'].forEach((e) => document.addEventListener(e, (ev) => { ev.preventDefault(); zona.classList.remove('aktif'); }));
+document.addEventListener('drop', (ev) => { if (ev.dataTransfer?.files?.length) muatFile([...ev.dataTransfer.files]); });
+$('pilih').addEventListener('change', (ev) => muatFile([...ev.target.files]));
+$('pilih2').addEventListener('change', (ev) => muatFile([...ev.target.files]));
+$('pilihRun').addEventListener('change', (ev) => tampilkan(runs[Number(ev.target.value)]));
+$('cari').addEventListener('input', gambarTabel);
+$('saringJenis').addEventListener('change', gambarTabel);
+$('saringStatus').addEventListener('change', () => { saringKartu = $('saringStatus').value; gambarKartu(); gambarTabel(); });
+$('reset').addEventListener('click', () => { $('cari').value = ''; $('saringJenis').value = ''; $('saringStatus').value = ''; saringKartu = ''; gambarKartu(); gambarTabel(); });
+</script>
+</body>
+</html>
