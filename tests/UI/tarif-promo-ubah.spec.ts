@@ -46,8 +46,11 @@ test.afterAll(async ({ playwright }) => bersihkan(playwright));
 async function pilihRentang(page: Page, tombol: import('@playwright/test').Locator) {
   await tombol.click();
   const pop = page.locator('[data-slot="popover-content"]').last();
-  for (const d of [new Date(Date.now() + 60 * 864e5), new Date(Date.now() + 61 * 864e5)]) {
-    const t = pop.getByRole('button', { name: new RegExp(`${lbl(d)}$`) });
+  // 2 Des 2026: dulu H+60..H+61 — gagal bila rentang melewati pergantian bulan (mis. 31 Jan → 1 Feb).
+  // Sekarang tanggal 10 & 11 pada bulan ke-2 dari sekarang → selalu satu bulan, tetap ±2 bulan ke depan.
+  const awalBulan = new Date(); awalBulan.setDate(1); awalBulan.setMonth(awalBulan.getMonth() + 2);
+  for (const d of [new Date(awalBulan.getFullYear(), awalBulan.getMonth(), 10), new Date(awalBulan.getFullYear(), awalBulan.getMonth(), 11)]) {
+    const t = pop.getByRole('button', { name: new RegExp(`(^| )${lbl(d)}$`) });
     for (let i = 0; i < 6 && !(await t.isVisible().catch(() => false)); i++) await pop.getByRole('button', { name: /berikutnya|Next/i }).first().click();
     await t.click();
     await page.waitForTimeout(300);
