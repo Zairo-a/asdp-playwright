@@ -2,11 +2,10 @@
 REM ============================================================
 REM  Sidebar CMS: Manajemen Katalog > cabang
 REM  Jalankan test CABANG
-REM   - API  : tests\branch-*.spec.ts (validasi server, data uji dibersihkan otomatis)
-REM   - Layar: tests\UI\cabang*.spec.ts (daftar, form, tambah/ubah/nonaktif/hapus)
+REM   Layar: tests\UI\cabang*.spec.ts (daftar, form, tambah/ubah/nonaktif/hapus)
 REM   Dampak: pilihan Perusahaan ^& Pelabuhan, Jumlah Cabang di Perusahaan, rute aktif, web Ferizy.
 REM  1) Login ulang otomatis -> sesi baru disimpan ke auth.json
-REM  2) Test API + test layar
+REM  2) Test layar  (test API menu ini: jalankan-cabang-API.bat)
 REM  3) Buka laporan
 REM  JANGAN login CMS di Chrome selama test berjalan (1 akun = 1 sesi).
 REM ============================================================
@@ -23,8 +22,8 @@ if errorlevel 1 (
 )
 
 echo.
-echo [2/3] Menjalankan test CABANG (API + layar)...
-call npx playwright test branch- "UI.cabang"
+echo [2/3] Menjalankan test CABANG (layar)...
+call npx playwright test --project=ui "UI.cabang"
 
 echo.
 echo [3/3] Selesai. Membuka laporan...
