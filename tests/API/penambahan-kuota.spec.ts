@@ -174,4 +174,22 @@ test.describe('Penambahan Kuota API — baca', () => {
     console.log(`[INFO] KQA-06 ${hasil.join(' | ')}`);
     expect(tidak.status(), 'lampiran id tidak ada').toBe(404);
   });
+
+  test('[Negatif] KQA-08 pilihan Jadwal untuk form Ajukan (cms/option/schedule) seharusnya tersaring tanggal / rute', async ({ request }) => {
+    const h = await authHdr(request);
+    const semua = await panggil(request, 'GET', 'cms/option/schedule', { headers: h, diam: true });
+    const pakaiTgl = await panggil(request, 'GET', 'cms/option/schedule', { headers: h, params: { date: '2027-05-02', route_id: 82 }, diam: true });
+    const n = (b: any) => (Array.isArray(b?.result) ? b.result : b?.result?.rows ?? b?.result?.options ?? []).length;
+    const a = n(semua.b), b = n(pakaiTgl.b);
+    console.log(`[INFO] KQA-08 tanpa parameter ${semua.s}: ${a} jadwal | date=2027-05-02&route_id=82 ${pakaiTgl.s}: ${b} jadwal`);
+    expect(semua.s).toBe(200);
+    catatTemuan({
+      id: 'KQA-T08',
+      judul: 'Pilihan jadwal (cms/option/schedule) untuk Ajukan Penambahan Kuota tidak tersaring tanggal / rute — semua jadwal dikirim',
+      langkah: [LOGIN, 'GET cms/option/schedule', 'GET cms/option/schedule?date=2027-05-02&route_id=82'],
+      ekspektasi: 'Dengan tanggal / rute → hanya jadwal yang aktif pada tanggal & rute itu (jauh lebih sedikit)',
+      aktual: `tanpa parameter ${a} jadwal; dengan tanggal & rute ${b} jadwal`,
+      lolos: b > 0 && b < a,
+    });
+  });
 });

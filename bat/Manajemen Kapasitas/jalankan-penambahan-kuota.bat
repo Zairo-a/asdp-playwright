@@ -2,7 +2,9 @@
 REM ============================================================
 REM  Sidebar CMS: Manajemen Kapasitas > penambahan-kuota
 REM  Jalankan test PENAMBAHAN KUOTA (FCAP)
-REM   Isi: halaman masih crash (KQ-T01) -^> test daftar/form otomatis dilewati (Blocked) sampai diperbaiki. Read-only.
+REM   Isi (3 Des 2026): halaman, tabel 9 kolom, filter status ^& tanggal, detail, unduh bukti, maker-checker,
+REM   wizard Ajukan 3 langkah (wajib isi, kalender, jadwal, kuota, golongan, alasan, bukti). Read-only:
+REM   pengajuan ^& keputusan TIDAK PERNAH dikirim (permintaan diblokir oleh test).
 REM  1) Login ulang otomatis -> sesi baru disimpan ke auth.json
 REM  2) Test read-only, lalu test ubah data QA (dengan pembersihan otomatis)
 REM  3) Buka laporan

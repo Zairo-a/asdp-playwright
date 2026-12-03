@@ -4,7 +4,7 @@ REM  Sidebar CMS: Manajemen Kapasitas > penambahan-kuota  (TEST API)  -- dibuat 
 REM  Test API lama Penambahan Kuota (cms/capacity/quota-increase): bentuk balasan, filter,
 REM   cek kuota (sisa, habis terjual, seat_capacity), bukti, tanpa token. Hanya membaca.
 REM   + tests\API\penambahan-kuota.spec.ts (2 Des 2026): kewajaran data, filter, validasi aksi, 401,
-REM     lampiran. TIDAK membuat pengajuan dan TIDAK menyetujui/menolak pengajuan sungguhan.
+REM     lampiran, pilihan jadwal (KQA-08, 3 Des). TIDAK membuat pengajuan dan TIDAK menyetujui/menolak pengajuan sungguhan.
 REM  Test layar menu ini: jalankan-penambahan-kuota.bat
 REM ============================================================
 cd /d "%~dp0..\.."
