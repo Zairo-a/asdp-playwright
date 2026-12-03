@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './pages/uji'; // expect memotret setiap pemeriksaan layar (galeri)
 import { TarifDasarPage, RiwayatTarifPage, versiTerbaru, bukaRiwayatSampaiAda, cariVersiUji } from './pages/tarif.pages';
 import { cekTemuan } from './pages/kapasitas.pages';
 import { bukaWeb, jadwalWeb, tglDepan, tungguSinkron } from './pages/ferizy.pages';

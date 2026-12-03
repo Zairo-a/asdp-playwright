@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
-import { test, expect } from '@playwright/test';
+import { test, expect } from './pages/uji'; // expect memotret setiap pemeriksaan layar (galeri)
 import { TarifDasarPage, RiwayatTarifPage } from './pages/tarif.pages';
 import { KategoriPage, KelasPage } from './pages/penumpang.pages';
 import { GolonganPage } from './pages/golongan.pages';

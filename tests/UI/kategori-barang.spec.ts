@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './pages/uji'; // expect memotret setiap pemeriksaan layar (galeri)
 import { BarangPage, barangDiFormKapal } from './pages/barang.pages';
 import { cekTemuan, DATA as KA, KeberangkatanListPage } from './pages/kapasitas.pages';
 import { bacaTeksFile } from './pages/baca-file';

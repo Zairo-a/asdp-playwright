@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './pages/uji'; // expect memotret setiap pemeriksaan layar (galeri)
 import { KapalPage, PESAN_KAPAL, detailKapalAPI, tglPanjang, kartuFerizy, tglDepan } from './pages/kapal.pages';
 import { GolonganPage, KapalFormGolongan } from './pages/golongan.pages';
 import { cekTemuan, angkaID } from './pages/kapasitas.pages';

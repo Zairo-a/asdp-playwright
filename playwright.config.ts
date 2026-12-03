@@ -15,6 +15,7 @@ export default defineConfig({
     ['list'],
     ['html', { open: 'never' }],
     ['./rekap-reporter.ts'],
+    ['./galeri-reporter.ts'],   // harus SEBELUM kualitas-reporter (mengisi kolom screenshot)
     ['./laporan-reporter.ts'],
     ['./kualitas-reporter.ts'],
   ],
@@ -39,7 +40,8 @@ export default defineConfig({
         storageState: 'auth.json',
         timezoneId: 'Asia/Jakarta',
         viewport: { width: 1366, height: 768 },
-        screenshot: 'only-on-failure',
+        // (3 Des 2026) SETIAP test UI difoto di akhir test (lulus maupun gagal) -> galeri-reporter.ts menyalinnya ke hasil/bukti/run-<id>/
+        screenshot: 'on',
       },
     },
     {

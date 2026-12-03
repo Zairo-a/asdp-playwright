@@ -1,4 +1,4 @@
-import { test, expect, type Page, type APIRequestContext, type Locator } from '@playwright/test';
+import { test, expect, type Page, type APIRequestContext, type Locator } from './pages/uji'; // expect memotret setiap pemeriksaan layar (galeri)
 import { MasterLain } from './pages/master-lain.pages';
 
 /**

@@ -17,7 +17,7 @@ import path from 'path';
  */
 
 type Status = 'PASS' | 'PASS_TEMUAN' | 'FLAKY' | 'FAIL' | 'BLOCKED' | 'SKIP_BERANTAI' | 'EKSPLORASI';
-type Baris = { berkas: string; nama: string; status: Status; alasan: string; temuan: string[]; bukti: string[]; percobaan: number };
+type Baris = { berkas: string; nama: string; status: Status; alasan: string; temuan: string[]; bukti: string[]; percobaan: number; screenshot: string[] };
 
 const EKSPLORASI = /\[Eksplorasi\]|\(lihat |lihat struktur|lihat keadaan|lihat nilai|yang dikirim server|\(menunggu/i;
 const BERANTAI = /\bgagal\b|failed/i;
@@ -49,7 +49,9 @@ class KualitasReporter implements Reporter {
       else if (hasil === 'flaky') status = 'FLAKY';
       else if (EKSPLORASI.test(nama)) status = 'EKSPLORASI';
       else status = temuan.length ? 'PASS_TEMUAN' : 'PASS';
-      return { berkas, nama, status, alasan, temuan, bukti, percobaan: t.results.length };
+      // screenshot album run (diisi galeri-reporter.ts, path relatif folder hasil/)
+      const screenshot: string[] = ((globalThis as any).__qaGaleri?.[t.id] ?? []).filter((x: string) => !bukti.includes(x));
+      return { berkas, nama, status, alasan, temuan, bukti, percobaan: t.results.length, screenshot };
     });
 
     const hit = (s: Status) => baris.filter((b) => b.status === s).length;

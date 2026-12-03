@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './pages/uji'; // expect memotret setiap pemeriksaan layar (galeri)
 
 /**
  * REFUND (/refunds) & FORCE MAJEURE (/force-majeure) — READ-ONLY + validasi wizard (TIDAK mengajukan / menandai)

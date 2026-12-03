@@ -1,4 +1,4 @@
-import { test, expect, type Request } from '@playwright/test';
+import { test, expect, type Request } from './pages/uji'; // expect memotret setiap pemeriksaan layar (galeri)
 import { PenjadwalanPage, AKSI_BARIS, AKSI_MASSAL, KARTU } from './pages/penjadwalan.pages';
 import { cekTemuan } from './pages/kapasitas.pages';
 import { bacaTeksFile } from './pages/baca-file';

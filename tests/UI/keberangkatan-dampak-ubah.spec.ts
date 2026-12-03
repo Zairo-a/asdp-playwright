@@ -1,4 +1,4 @@
-import { test, expect, type Browser } from '@playwright/test';
+import { test, expect, type Browser } from './pages/uji'; // expect memotret setiap pemeriksaan layar (galeri)
 import { DATA, KeberangkatanListPage, cekTemuan } from './pages/kapasitas.pages';
 import { bukaWeb, jadwalWeb, tglDepan, tungguSinkron, type Kartu } from './pages/ferizy.pages';
 

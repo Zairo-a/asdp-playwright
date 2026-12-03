@@ -1,0 +1,763 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ASDP QA Hub</title>
+<!--
+  ASDP QA HUB — Fase 1 (3 Des 2026): Overview · Automation Management · Execution & Monitoring
+  Halaman ini dilayani oleh dashboard\server.js (buka lewat buka-dashboard.bat).
+  Fase 2 (Test Case, Bug, Laporan) dan Fase 3 (Builder) menyusul.
+-->
+<style>
+  :root{--bg:#f5f6f8;--panel:#fff;--panel2:#f0f2f5;--teks:#1b1f23;--redup:#5f6b76;--garis:#dde2e8;--aksen:#0b5cad;--aksen-teks:#fff;
+    --pass:#1a7f37;--temuan:#bc4c00;--flaky:#8250df;--fail:#cf222e;--blocked:#6e7781;--skip:#9a6700;--pending:#0969da;
+    --log-bg:#0f1318;--log-teks:#d6dde4}
+  @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#0e1217;--panel:#161b22;--panel2:#1d232b;--teks:#e6edf3;--redup:#9aa7b3;--garis:#2d343c;--aksen:#4d9ef7;--aksen-teks:#04121f;
+    --pass:#3fb950;--temuan:#f0883e;--flaky:#bc8cff;--fail:#ff7b72;--blocked:#8b949e;--skip:#d29922;--pending:#79c0ff;--log-bg:#090c10}}
+  :root[data-theme="dark"]{--bg:#0e1217;--panel:#161b22;--panel2:#1d232b;--teks:#e6edf3;--redup:#9aa7b3;--garis:#2d343c;--aksen:#4d9ef7;--aksen-teks:#04121f;
+    --pass:#3fb950;--temuan:#f0883e;--flaky:#bc8cff;--fail:#ff7b72;--blocked:#8b949e;--skip:#d29922;--pending:#79c0ff;--log-bg:#090c10}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Segoe UI",system-ui,Arial,sans-serif;background:var(--bg);color:var(--teks);font-size:14px}
+  a{color:var(--aksen)}
+  .tata{display:grid;grid-template-columns:220px 1fr;min-height:100vh}
+  nav{background:var(--panel);border-right:1px solid var(--garis);padding:16px 10px;position:sticky;top:0;height:100vh;overflow:auto}
+  nav .logo{font-weight:700;font-size:17px;padding:4px 10px 14px}
+  nav .logo small{display:block;font-weight:400;color:var(--redup);font-size:12px}
+  nav a{display:flex;justify-content:space-between;align-items:center;padding:9px 10px;border-radius:6px;color:var(--teks);text-decoration:none;margin-bottom:2px}
+  nav a:hover{background:var(--panel2)}
+  nav a.aktif{background:var(--aksen);color:var(--aksen-teks)}
+  nav a.nanti{color:var(--redup)}
+  nav a .fase{font-size:11px;border:1px solid var(--garis);border-radius:10px;padding:0 6px}
+  nav .pisah{border-top:1px solid var(--garis);margin:10px 0}
+  header{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px 20px;background:var(--panel);border-bottom:1px solid var(--garis);position:sticky;top:0;z-index:5}
+  header h1{font-size:18px;margin:0;flex:1}
+  .pil{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--garis);border-radius:20px;padding:4px 10px;font-size:12px;background:var(--panel2)}
+  .titik{width:8px;height:8px;border-radius:50%;background:var(--blocked)}
+  .titik.hidup{background:var(--pass);animation:kedip 1.2s infinite}
+  @keyframes kedip{50%{opacity:.3}}
+  main{padding:18px 20px 60px;max-width:1400px}
+  .halaman{display:none}.halaman.tampil{display:block}
+  h2{font-size:16px;margin:22px 0 10px}
+  .panel{background:var(--panel);border:1px solid var(--garis);border-radius:10px;padding:14px 16px;margin-bottom:14px}
+  .kartu-baris{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+  .kartu{background:var(--panel);border:1px solid var(--garis);border-radius:10px;padding:12px 14px}
+  .kartu .angka{font-size:26px;font-weight:700;margin-top:2px}
+  .kartu .label{color:var(--redup);font-size:12px}
+  .kartu .ket{color:var(--redup);font-size:11px;margin-top:2px}
+  button,.tombol,select,input[type=search],input[type=text]{font:inherit;color:var(--teks);background:var(--panel);border:1px solid var(--garis);border-radius:6px;padding:6px 12px}
+  button{cursor:pointer}
+  button:hover:not(:disabled){border-color:var(--aksen)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  button.utama{background:var(--aksen);border-color:var(--aksen);color:var(--aksen-teks);font-weight:600}
+  button.bahaya{border-color:var(--fail);color:var(--fail)}
+  button.kecil{padding:3px 10px;font-size:12px}
+  .alat{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+  .alat .isi{flex:1}
+  table{width:100%;border-collapse:collapse}
+  th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--garis);vertical-align:top}
+  th{font-size:12px;color:var(--redup);font-weight:600}
+  td.angka,th.angka{text-align:right;font-variant-numeric:tabular-nums}
+  .lencana{display:inline-block;font-size:11px;border-radius:10px;padding:1px 8px;border:1px solid currentColor;white-space:nowrap}
+  .c-pass{color:var(--pass)}.c-temuan{color:var(--temuan)}.c-flaky{color:var(--flaky)}.c-fail{color:var(--fail)}.c-blocked{color:var(--blocked)}.c-skip{color:var(--skip)}.c-pending{color:var(--pending)}
+  .redup{color:var(--redup)}
+  .grup{border:1px solid var(--garis);border-radius:10px;background:var(--panel);margin-bottom:10px;overflow:hidden}
+  .grup>summary{list-style:none;cursor:pointer;padding:10px 14px;display:flex;gap:10px;align-items:center;font-weight:600;background:var(--panel2)}
+  .grup>summary::-webkit-details-marker{display:none}
+  .grup>summary .jml{color:var(--redup);font-weight:400;font-size:12px}
+  .grup>summary .isi{flex:1}
+  .bat{display:grid;grid-template-columns:24px minmax(160px,1.4fr) 60px minmax(140px,1fr) auto;gap:10px;align-items:center;padding:8px 14px;border-top:1px solid var(--garis)}
+  .bat .nama{font-weight:500;text-transform:capitalize}
+  .bat .nama small{display:block;font-weight:400;color:var(--redup);text-transform:none;font-size:11px}
+  .bat .terakhir{font-size:12px;color:var(--redup)}
+  .bat .ket{grid-column:2/-1;white-space:pre-wrap;font-size:12px;color:var(--redup);background:var(--panel2);border-radius:6px;padding:8px 10px;display:none}
+  .bat.buka .ket{display:block}
+  .progres{height:10px;background:var(--panel2);border-radius:6px;overflow:hidden;display:flex}
+  .progres>div{height:100%}
+  pre.log{background:var(--log-bg);color:var(--log-teks);border-radius:8px;padding:10px 12px;height:380px;overflow:auto;font:12px/1.45 Consolas,"Cascadia Mono",monospace;margin:0;white-space:pre-wrap;word-break:break-word}
+  pre.log .e{color:#ff7b72}.pre.log .o{color:#3fb950}
+  pre.log .o{color:#3fb950}pre.log .s{color:#d29922}pre.log .q{color:#79c0ff}
+  .dua{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .gulir{max-height:420px;overflow:auto}
+  .kosong{color:var(--redup);padding:20px;text-align:center}
+  .modal-latar{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:20;padding:16px}
+  .modal-latar.tampil{display:flex}
+  .modal{background:var(--panel);border-radius:12px;max-width:520px;width:100%;padding:18px 20px;border:1px solid var(--garis)}
+  .modal h3{margin:0 0 8px}
+  .modal .tombol-baris{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:16px}
+  .detail-gagal{white-space:pre-wrap;font-size:12px;background:var(--panel2);border-radius:6px;padding:8px 10px;margin:6px 0}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--redup);margin-top:6px}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+  svg text{fill:var(--redup);font-size:10px}
+  .galeri{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+  .foto{background:var(--panel);border:1px solid var(--garis);border-radius:10px;overflow:hidden;cursor:pointer;display:flex;flex-direction:column}
+  .foto:hover{border-color:var(--aksen)}
+  .foto .gbr{aspect-ratio:1366/768;background:var(--panel2);display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative}
+  .foto .gbr img{width:100%;height:100%;object-fit:cover;object-position:top}
+  .foto .gbr pre{margin:0;padding:8px;font:10px/1.35 Consolas,monospace;color:var(--redup);white-space:pre-wrap;word-break:break-all;height:100%;width:100%;overflow:hidden;text-align:left}
+  .foto .gbr .jml{position:absolute;right:6px;bottom:6px;background:rgba(0,0,0,.65);color:#fff;font-size:11px;border-radius:8px;padding:1px 7px}
+  .foto .bawah{padding:8px 10px;font-size:12px}
+  .foto .bawah .jdl{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:4px}
+  .foto.st-failed{border-color:var(--fail)}
+  .kotak-lampu{position:fixed;inset:0;background:rgba(0,0,0,.95);z-index:25;display:none;flex-direction:column}
+  .kotak-lampu.tampil{display:flex}
+  .kotak-lampu .kepala{display:flex;gap:10px;align-items:center;padding:10px 16px;color:#e6edf3}
+  .kotak-lampu .kepala .isi{flex:1;font-size:13px;min-width:0}
+  .kotak-lampu button{background:#21262d;color:#e6edf3;border-color:#30363d}
+  .kotak-lampu .tengah{flex:1;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:0 16px 16px;gap:12px}
+  .kotak-lampu img{max-width:100%;height:auto;border-radius:6px;background:#fff}
+  .kotak-lampu .samping{max-width:420px;min-width:260px;flex:0 0 32%;color:#c9d1d9;font-size:12px;white-space:pre-wrap;word-break:break-word;background:#161b22;border-radius:8px;padding:10px 12px;max-height:100%;overflow:auto}
+  @media (max-width:900px){.kotak-lampu .tengah{flex-direction:column}.kotak-lampu .samping{max-width:none;flex:none}}
+  .toast{position:fixed;right:16px;bottom:16px;background:var(--teks);color:var(--bg);padding:10px 14px;border-radius:8px;display:none;z-index:30;max-width:420px}
+  @media (max-width:900px){
+    .tata{grid-template-columns:1fr}
+    nav{position:static;height:auto;display:flex;flex-wrap:wrap;gap:4px;border-right:0;border-bottom:1px solid var(--garis)}
+    nav .logo{width:100%;padding-bottom:6px}nav .pisah{display:none}
+    .dua{grid-template-columns:1fr}
+    .bat{grid-template-columns:24px 1fr auto}.bat .jenis,.bat .terakhir{display:none}
+    main,header{padding-left:16px;padding-right:16px}
+  }
+</style>
+</head>
+<body>
+<div class="tata">
+  <nav>
+    <div class="logo">ASDP QA Hub<small>Dashboard pengujian</small></div>
+    <a href="#overview" data-hal="overview">1. Overview</a>
+    <a href="#automation" data-hal="automation">3. Automation</a>
+    <a href="#monitoring" data-hal="monitoring">5. Monitoring <span id="navLive"></span></a>
+    <a href="#galeri" data-hal="galeri">5b. Galeri Screenshot</a>
+    <div class="pisah"></div>
+    <a href="#nanti" class="nanti" data-nanti="Test Case Management">2. Test Case <span class="fase">Fase 2</span></a>
+    <a href="#nanti" class="nanti" data-nanti="Evidence & Bug">6. Evidence &amp; Bug <span class="fase">Fase 2</span></a>
+    <a href="#nanti" class="nanti" data-nanti="Reporting & Export">7. Laporan <span class="fase">Fase 2</span></a>
+    <a href="#nanti" class="nanti" data-nanti="Test Case Builder">4. Builder <span class="fase">Fase 3</span></a>
+    <div class="pisah"></div>
+    <a href="/dashboard/index.html" target="_blank">Penampil JSON (v1) ↗</a>
+  </nav>
+  <div>
+    <header>
+      <h1 id="judul">Overview</h1>
+      <span class="pil" id="pilSesi" title="Umur file sesi login">Sesi CMS: –</span>
+      <span class="pil" id="pilServer"><span class="titik" id="titikServer"></span><span id="teksServer">Menghubungkan…</span></span>
+      <button class="bahaya kecil" id="btnStopAtas" style="display:none">■ Stop</button>
+    </header>
+    <main>
+      <div id="bannerVersi" class="panel" style="display:none;border-color:var(--temuan);background:var(--panel2)">
+        <b class="c-temuan">⚠ Server dashboard masih versi lama.</b> Fitur baru (mis. Galeri Screenshot) belum aktif.
+        Tutup jendela hitam <b>ASDP QA HUB</b>, lalu klik dua kali <b>buka-dashboard.bat</b> lagi.
+        <span class="redup">(Jangan lakukan saat test sedang berjalan.)</span>
+      </div>
+      <!-- ================= OVERVIEW ================= -->
+      <section class="halaman" id="hal-overview">
+        <div class="kartu-baris" id="kartuOverview"></div>
+        <div class="legend" style="margin-top:8px">Angka diambil dari hasil terakhir tiap test case (semua file <code>hasil\kualitas-*.json</code>). Passed = PASS + PASS+TEMUAN + FLAKY · Skipped = BLOCKED + SKIP_BERANTAI · Pending = file test yang belum pernah punya hasil.</div>
+
+        <h2>Grafik hasil testing <span class="redup" style="font-weight:400;font-size:12px">— 40 run terakhir</span></h2>
+        <div class="panel"><div id="grafik"></div>
+          <div class="legend">
+            <span><i style="background:var(--pass)"></i>PASS</span><span><i style="background:var(--temuan)"></i>PASS+TEMUAN</span>
+            <span><i style="background:var(--flaky)"></i>FLAKY</span><span><i style="background:var(--fail)"></i>FAIL</span>
+            <span><i style="background:var(--blocked)"></i>BLOCKED</span><span><i style="background:var(--skip)"></i>SKIP BERANTAI</span>
+          </div>
+        </div>
+
+        <div class="dua">
+          <div>
+            <h2>Riwayat testing terakhir</h2>
+            <div class="panel gulir"><table id="tabelRiwayatOv"></table></div>
+          </div>
+          <div>
+            <h2>Status setiap modul</h2>
+            <div class="alat"><input type="search" id="cariModul" class="isi" placeholder="Cari modul…"></div>
+            <div class="panel gulir"><table id="tabelModul"></table></div>
+          </div>
+        </div>
+        <details class="panel" style="margin-top:4px"><summary>File test yang masih <b>Pending</b> (belum pernah punya hasil) — <span id="jmlPending"></span></summary><div id="daftarPending" class="redup" style="margin-top:8px;columns:2;font-size:12px"></div></details>
+      </section>
+
+      <!-- ================= AUTOMATION ================= -->
+      <section class="halaman" id="hal-automation">
+        <div class="panel">
+          <div class="alat">
+            <button class="utama" id="btnSemua">▶ Run Semua Modul</button>
+            <button id="btnLoginWeb">🔑 Simpan login web</button>
+            <span class="isi"></span>
+            <span class="redup" id="infoPilih">0 dipilih</span>
+            <button id="btnJalankanPilih" disabled>▶ Jalankan terpilih</button>
+            <button id="btnSimpanSuite" disabled>💾 Simpan jadi suite</button>
+            <button id="btnBersihPilih" class="kecil">Kosongkan</button>
+          </div>
+          <div class="alat" id="daftarSuite"></div>
+          <div class="redup" style="font-size:12px">Selama test berjalan: jangan login CMS dengan akun automation di browser lain. Tombol Run lain terkunci sampai run selesai atau dihentikan.</div>
+        </div>
+        <div class="alat">
+          <input type="search" id="cariBat" class="isi" placeholder="Cari .bat… (mis. voucher, kuota, refund)">
+          <select id="filterJenis"><option value="">Semua jenis</option><option value="UI">UI (layar)</option><option value="API">API</option></select>
+          <select id="filterHasil"><option value="">Semua hasil</option><option value="gagal">Terakhir ada gagal</option><option value="belum">Belum pernah dijalankan</option></select>
+          <button class="kecil" id="btnBukaSemua">Buka semua grup</button>
+        </div>
+        <div id="daftarBat"></div>
+      </section>
+
+      <!-- ================= MONITORING ================= -->
+      <section class="halaman" id="hal-monitoring">
+        <div class="panel" id="panelAktif"></div>
+        <div class="dua">
+          <div>
+            <h2>Test case di run ini</h2>
+            <div class="panel gulir" style="max-height:420px"><table id="tabelTestAktif"></table></div>
+          </div>
+          <div>
+            <h2 style="display:flex;gap:8px;align-items:center">Log langsung <span class="isi" style="flex:1"></span>
+              <label class="redup" style="font-size:12px;font-weight:400"><input type="checkbox" id="logGagalSaja"> hanya gagal/error</label>
+              <label class="redup" style="font-size:12px;font-weight:400"><input type="checkbox" id="logIkut" checked> ikuti</label></h2>
+            <pre class="log" id="log"></pre>
+          </div>
+        </div>
+        <h2>Riwayat eksekusi (dari dashboard)</h2>
+        <div class="panel"><table id="tabelRiwayat"></table></div>
+      </section>
+      <!-- ================= GALERI ================= -->
+      <section class="halaman" id="hal-galeri">
+        <div class="alat">
+          <select id="pilihAlbum" class="isi" style="max-width:520px"></select>
+          <span class="redup" id="infoAlbum"></span>
+          <span class="isi"></span>
+          <button class="kecil" id="btnBersihGaleri">🧹 Bersihkan foto run lama</button>
+        </div>
+        <div class="alat" id="filterFoto">
+          <button class="kecil utama" data-f="">Semua</button><button class="kecil" data-f="failed">Gagal</button><button class="kecil" data-f="temuan">Temuan</button>
+          <button class="kecil" data-f="flaky">Flaky</button><button class="kecil" data-f="passed">Lulus</button><button class="kecil" data-f="skipped">Dilewati</button><button class="kecil" data-f="api">API</button>
+          <input type="search" id="cariFoto" class="isi" placeholder="Cari ID / nama test…">
+        </div>
+        <div id="galeri"></div>
+        <p class="redup" style="font-size:12px">Foto diambil di SETIAP pemeriksaan layar (toast muncul, baris tampil, pesan validasi…) — maks 8 per test, layar yang tidak berubah tidak difoto ulang — ditambah layar akhir test bila berbeda. Sampul kartu = momen hasil terakhir; klik untuk melihat semua langkah. Dikelompokkan per modul (file test). Test API tidak punya layar → kartunya berisi cetakan permintaan &amp; jawaban. Foto test lulus disimpan sebagai JPEG (hemat ruang); foto gagal/temuan tetap PNG. Lokasi file: <code>hasil\bukti\run-…\</code></p>
+      </section>
+    </main>
+  </div>
+</div>
+
+<div class="modal-latar" id="modal"><div class="modal">
+  <h3 id="modalJudul"></h3><div id="modalIsi"></div>
+  <div class="tombol-baris" id="modalTombol"></div>
+</div></div>
+<div class="toast" id="toast"></div>
+<div class="kotak-lampu" id="lampu">
+  <div class="kepala"><button id="lampuKiri" title="Sebelumnya (←)">←</button><div class="isi" id="lampuJudul"></div><a id="lampuBuka" target="_blank" style="color:#79c0ff;font-size:12px">buka file ↗</a><button id="lampuKanan" title="Berikutnya (→)">→</button><button id="lampuTutup" title="Tutup (Esc)">✕</button></div>
+  <div class="tengah"><div id="lampuGambar" style="flex:1;min-width:0;text-align:center"></div><div class="samping" id="lampuSamping"></div></div>
+</div>
+
+<script>
+'use strict';
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const durasi = (ms) => { if (ms == null) return '–'; const d = Math.round(ms / 1000); const j = Math.floor(d / 3600), m = Math.floor(d % 3600 / 60), s = d % 60; return j ? `${j} jam ${m} mnt` : m ? `${m} mnt ${s} dtk` : `${s} dtk`; };
+const tgl = (ms) => ms ? new Date(ms).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '–';
+const umur = (ms) => { if (!ms) return 'tidak ada'; const m = Math.round((Date.now() - ms) / 60000); return m < 60 ? m + ' mnt lalu' : m < 1440 ? Math.round(m / 60) + ' jam lalu' : Math.round(m / 1440) + ' hari lalu'; };
+const toast = (t) => { const el = $('#toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => el.style.display = 'none', 4000); };
+const simpanLokal = (k, v) => { try { localStorage.setItem('qahub.' + k, JSON.stringify(v)); } catch {} };
+const ambilLokal = (k, d) => { try { const v = localStorage.getItem('qahub.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } };
+
+async function api(url, body) {
+  const opsi = body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-QA-Hub': '1' }, body: JSON.stringify(body) };
+  const r = await fetch(url, opsi);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.galat || ('HTTP ' + r.status));
+  return j;
+}
+
+function modal(judul, isiHtml, tombol) {
+  return new Promise(ok => {
+    $('#modalJudul').textContent = judul; $('#modalIsi').innerHTML = isiHtml;
+    const box = $('#modalTombol'); box.innerHTML = '';
+    for (const t of tombol) {
+      const b = document.createElement('button'); b.textContent = t.label; if (t.kelas) b.className = t.kelas;
+      b.onclick = () => { $('#modal').classList.remove('tampil'); ok(t.nilai); }; box.appendChild(b);
+    }
+    $('#modal').classList.add('tampil');
+  });
+}
+
+/* ---------------- navigasi ---------------- */
+const JUDUL = { overview: 'Overview', automation: 'Automation Management', monitoring: 'Test Execution & Monitoring', galeri: 'Galeri Screenshot' };
+function pindah() {
+  let [h, sub] = location.hash.slice(1).split('/');
+  h = h || 'overview';
+  if (!JUDUL[h]) h = 'overview';
+  document.querySelectorAll('.halaman').forEach(s => s.classList.toggle('tampil', s.id === 'hal-' + h));
+  document.querySelectorAll('nav a[data-hal]').forEach(a => a.classList.toggle('aktif', a.dataset.hal === h));
+  $('#judul').textContent = JUDUL[h];
+  if (h === 'overview') muatOverview();
+  if (h === 'automation') muatBat();
+  if (h === 'monitoring') { muatRiwayat(); renderAktif(); }
+  if (h === 'galeri') muatDaftarAlbum(sub ? decodeURIComponent(sub) : null);
+}
+window.addEventListener('hashchange', pindah);
+document.querySelectorAll('nav a[data-nanti]').forEach(a => a.onclick = (e) => { e.preventDefault(); modal(a.dataset.nanti, '<p>Halaman ini dikerjakan pada fase berikutnya, sesuai rencana yang sudah disetujui.</p>', [{ label: 'OK', kelas: 'utama' }]); });
+
+/* ---------------- status run global ---------------- */
+let STATUS = { aktif: null, antrean: [] };
+let LOG = [];            // baris log run aktif
+let TESTS = [];          // test run aktif
+let BAT = [];
+function sedangJalan() { return !!STATUS.aktif; }
+function renderStatusAtas() {
+  const a = STATUS.aktif;
+  if (STATUS.sesi) $('#pilSesi').textContent = 'Sesi CMS: ' + umur(STATUS.sesi.cms) + ' · Web: ' + umur(STATUS.sesi.web);
+  $('#btnStopAtas').style.display = a ? '' : 'none';
+  $('#navLive').innerHTML = a ? '<span class="titik hidup" style="display:inline-block"></span>' : '';
+  if (a) { $('#teksServer').textContent = 'Berjalan: ' + a.nama + ' · ' + durasi(Date.now() - a.mulai); $('#titikServer').className = 'titik hidup'; }
+  else if (sseOk) { $('#teksServer').textContent = 'Siap'; $('#titikServer').className = 'titik'; $('#titikServer').style.background = 'var(--pass)'; }
+  document.querySelectorAll('[data-run]').forEach(b => b.disabled = !!a);
+  ['#btnSemua', '#btnLoginWeb'].forEach(s => $(s).disabled = !!a);
+  updatePilih();
+}
+setInterval(() => { if (STATUS.aktif) { renderStatusAtas(); if (location.hash === '#monitoring') renderAktifKepala(); } }, 1000);
+
+let sseOk = false;
+function sambung() {
+  const es = new EventSource('/api/events');
+  es.onopen = () => { sseOk = true; renderStatusAtas(); };
+  es.onerror = () => { sseOk = false; $('#teksServer').textContent = 'Server mati — jalankan buka-dashboard.bat'; $('#titikServer').className = 'titik'; $('#titikServer').style.background = 'var(--fail)'; };
+  es.addEventListener('status', (e) => {
+    const s = JSON.parse(e.data); const ganti = (s.aktif && s.aktif.runId) !== (STATUS.aktif && STATUS.aktif.runId);
+    STATUS = s; if (ganti && s.aktif) muatLogAktif(); renderStatusAtas(); if (location.hash === '#monitoring') renderAktif();
+  });
+  es.addEventListener('mulai', (e) => { STATUS.aktif = JSON.parse(e.data); LOG = []; TESTS = []; renderStatusAtas(); if (location.hash === '#monitoring') $('#log').innerHTML = ''; if (location.hash === '#monitoring') renderAktif(); });
+  es.addEventListener('log', (e) => {
+    const d = JSON.parse(e.data); if (!STATUS.aktif || d.runId !== STATUS.aktif.runId) return;
+    LOG.push(d.baris); if (LOG.length > 5000) LOG.splice(0, LOG.length - 5000);
+    Object.assign(STATUS.aktif, d.hitung);
+    if (d.uji) { const lama = TESTS.find(t => t.judul === d.uji.judul && !t.diganti); if (lama) lama.diganti = true; TESTS.push(d.uji); STATUS.aktif.testTerakhir = d.uji.judul; }
+    if (location.hash === '#monitoring') { tambahLogDom(d.baris); if (d.uji) renderTestAktif(); renderAktifKepala(); }
+  });
+  es.addEventListener('selesai', (e) => {
+    const c = JSON.parse(e.data);
+    toast(`Selesai: ${c.nama} — ${c.lulus} lulus, ${c.gagal} gagal, ${c.lewat} dilewati (${durasi(c.durasiMs)})${c.dihentikan ? ' · dihentikan' : ''}`);
+    terakhirSelesai = c;
+    if (location.hash === '#monitoring') muatRiwayat();
+    if (location.hash === '#automation') muatBat();
+    if (location.hash === '#overview') muatOverview();
+    if (location.hash.startsWith('#galeri')) muatDaftarAlbum(ALBUM);
+  });
+  es.addEventListener('galat', (e) => toast(JSON.parse(e.data).pesan));
+}
+let terakhirSelesai = null;
+async function muatLogAktif() { const d = await api('/api/log-aktif'); if (d) { LOG = d.log; TESTS = d.tests; if (location.hash === '#monitoring') renderAktif(); } }
+
+async function jalankan(ids, opsi = {}) {
+  if (sedangJalan()) return toast('Masih ada run yang berjalan.');
+  const pilihan = ids.map(id => BAT.find(b => b.id === id)).filter(Boolean);
+  let permanen = false;
+  const adaPermanen = pilihan.filter(b => b.permanen);
+  if (adaPermanen.length) {
+    const v = await modal('Test ini bisa membuat data PERMANEN', `<p>${adaPermanen.map(b => '<b>' + esc(b.nama) + '</b>').join(', ')} punya test yang membuat data yang <b>tidak bisa dihapus</b> (mis. kampanye notifikasi terkirim).</p><p class="redup">Pilihan aman: test permanen dilewati, test lain tetap jalan.</p>`,
+      [{ label: 'Batal', nilai: null }, { label: 'Ikutkan data permanen', nilai: 'ya', kelas: 'bahaya' }, { label: 'Jalankan tanpa data permanen', nilai: 'tidak', kelas: 'utama' }]);
+    if (!v) return; permanen = v === 'ya';
+  } else if (!opsi.tanpaKonfirmasi) {
+    const nama = pilihan.length === 1 ? '<b>' + esc(pilihan[0].nama) + '</b> (' + esc(pilihan[0].menu) + ')' : `<b>${pilihan.length} .bat</b> berurutan:<br>` + pilihan.map((b, i) => `${i + 1}. ${esc(b.menu)} › ${esc(b.nama)} ${b.jenis === 'API' ? '(API)' : ''}`).join('<br>');
+    const v = await modal('Jalankan automation?', `<p>${nama}</p><p class="redup">Test berjalan di dev server. Data uji dibuat lalu dihapus lagi oleh test-nya.</p>`, [{ label: 'Batal', nilai: false }, { label: '▶ Jalankan', nilai: true, kelas: 'utama' }]);
+    if (!v) return;
+  }
+  try { await api('/api/run', { ids, permanen }); toast('Dimulai. Membuka Monitoring…'); location.hash = '#monitoring'; }
+  catch (e) { toast(e.message); }
+}
+async function stop() {
+  const v = await modal('Hentikan run?', '<p>Proses .bat dan browser test akan dimatikan. Antrean yang belum jalan ikut dibatalkan.</p><p class="redup">Data uji yang sudah terlanjur dibuat mungkin belum terhapus — cek manual bila perlu.</p>', [{ label: 'Lanjutkan run', nilai: false }, { label: '■ Hentikan', nilai: true, kelas: 'bahaya' }]);
+  if (v) { try { await api('/api/stop', {}); } catch (e) { toast(e.message); } }
+}
+$('#btnStopAtas').onclick = stop;
+
+/* ---------------- OVERVIEW ---------------- */
+let OV = null;
+async function muatOverview() {
+  try { OV = await api('/api/overview'); } catch (e) { $('#kartuOverview').innerHTML = '<div class="kosong">' + esc(e.message) + '</div>'; return; }
+  const h = OV.hitung;
+  const passed = h.PASS + h.PASS_TEMUAN + h.FLAKY, failed = h.FAIL, skipped = h.BLOCKED + h.SKIP_BERANTAI;
+  const dinilai = passed + failed;
+  const persen = dinilai ? (passed / dinilai * 100) : 0;
+  const bersih = dinilai ? (h.PASS / dinilai * 100) : 0;
+  const kartu = [
+    ['Total test case', OV.totalTestCase, 'unik, punya hasil'],
+    ['Total automation', OV.totalBat, `.bat · ${OV.totalSpec} file test`],
+    ['Passed', passed, `${h.PASS} bersih · ${h.PASS_TEMUAN} +temuan · ${h.FLAKY} flaky`, 'c-pass'],
+    ['Failed', failed, 'FAIL di run terakhirnya', 'c-fail'],
+    ['Skipped', skipped, `${h.BLOCKED} blocked · ${h.SKIP_BERANTAI} berantai`, 'c-skip'],
+    ['Pending', OV.pending, 'file test belum pernah dijalankan', 'c-pending'],
+    ['Keberhasilan', persen.toFixed(1) + '%', `bersih tanpa temuan: ${bersih.toFixed(1)}%`, persen >= 90 ? 'c-pass' : persen >= 70 ? 'c-temuan' : 'c-fail'],
+    ['Jumlah run', OV.jumlahRun, 'file kualitas-*.json'],
+  ];
+  $('#kartuOverview').innerHTML = kartu.map(([l, a, k, c]) => `<div class="kartu"><div class="label">${l}</div><div class="angka ${c || ''}">${a}</div><div class="ket">${k}</div></div>`).join('');
+  $('#pilSesi').textContent = 'Sesi CMS: ' + umur(OV.sesi.cms) + ' · Web: ' + umur(OV.sesi.web);
+  gambarGrafik(OV.runs.slice(-40));
+  // riwayat
+  const rd = OV.riwayatDashboard;
+  const baris = rd.length ? rd.map(r => `<tr><td>${tgl(r.mulai)}</td><td><b style="text-transform:capitalize">${esc(r.nama)}</b><br><span class="redup" style="font-size:11px">${esc(r.menu)}${r.jenis === 'API' ? ' · API' : ''}</span></td><td class="angka">${durasi(r.durasiMs)}</td><td>${ringkasHasil(r)}</td></tr>`).join('')
+    : OV.runs.slice(-15).reverse().map(r => `<tr><td>${tgl(r.waktu)}</td><td>${esc(r.modul.join(', '))}${r.jumlahModul > 6 ? ' …' : ''}</td><td class="angka">${r.total}</td><td>${ringkasStatus(r.status)}</td></tr>`).join('');
+  $('#tabelRiwayatOv').innerHTML = `<tr><th>Waktu</th><th>${rd.length ? 'Automation' : 'Modul'}</th><th class="angka">${rd.length ? 'Durasi' : 'Test'}</th><th>Hasil</th></tr>` + (baris || '<tr><td colspan=4 class="kosong">Belum ada riwayat</td></tr>');
+  renderModul();
+  $('#jmlPending').textContent = OV.pending + ' file';
+  $('#daftarPending').innerHTML = OV.daftarPending.map(esc).join('<br>') || 'Tidak ada';
+}
+function ringkasHasil(r) {
+  if (r.dihentikan) return '<span class="lencana c-blocked">dihentikan</span>';
+  if (!r.total && !r.lulus && !r.gagal) return '<span class="redup">–</span>';
+  return `<span class="c-pass">${r.lulus}✓</span> <span class="c-fail">${r.gagal}✗</span> <span class="c-skip">${r.lewat}–</span>` + (r.temuan ? ` <span class="lencana c-temuan">${r.temuan} temuan</span>` : '');
+}
+function ringkasStatus(s) {
+  const p = (s.PASS || 0) + (s.PASS_TEMUAN || 0) + (s.FLAKY || 0);
+  return `<span class="c-pass">${p}✓</span> <span class="c-fail">${s.FAIL || 0}✗</span> <span class="c-skip">${(s.BLOCKED || 0) + (s.SKIP_BERANTAI || 0)}–</span>` + (s.PASS_TEMUAN ? ` <span class="lencana c-temuan">${s.PASS_TEMUAN} temuan</span>` : '');
+}
+$('#cariModul').oninput = renderModul;
+function renderModul() {
+  if (!OV) return;
+  const q = $('#cariModul').value.toLowerCase();
+  const rows = OV.modul.filter(m => m.modul.toLowerCase().includes(q));
+  $('#tabelModul').innerHTML = '<tr><th>Modul</th><th>Status</th><th class="angka">✓</th><th class="angka">✗</th><th class="angka">–</th><th>Terakhir</th></tr>' + rows.map(m => {
+    const lulus = m.PASS + m.PASS_TEMUAN + m.FLAKY, gagal = m.FAIL, lewat = m.BLOCKED + m.SKIP_BERANTAI;
+    const st = gagal ? '<span class="lencana c-fail">Gagal</span>' : lewat && !lulus ? '<span class="lencana c-blocked">Terblokir</span>' : m.temuan ? '<span class="lencana c-temuan">Ada temuan</span>' : '<span class="lencana c-pass">Lulus</span>';
+    return `<tr><td>${esc(m.modul)}</td><td>${st}</td><td class="angka">${lulus}</td><td class="angka">${gagal}</td><td class="angka">${lewat}</td><td class="redup" style="white-space:nowrap">${tgl(m.waktu)}</td></tr>`;
+  }).join('');
+}
+function gambarGrafik(runs) {
+  const el = $('#grafik');
+  if (!runs.length) { el.innerHTML = '<div class="kosong">Belum ada data</div>'; return; }
+  const W = Math.max(el.clientWidth || 800, 320), H = 220, kiri = 34, bawah = 26, atas = 8;
+  const maks = Math.max(...runs.map(r => r.total), 1);
+  const lebar = (W - kiri - 6) / runs.length;
+  const kunci = [['PASS', 'pass'], ['PASS_TEMUAN', 'temuan'], ['FLAKY', 'flaky'], ['FAIL', 'fail'], ['BLOCKED', 'blocked'], ['SKIP_BERANTAI', 'skip']];
+  const skala = (v) => (H - atas - bawah) * v / maks;
+  let s = `<svg width="100%" viewBox="0 0 ${W} ${H}" role="img" aria-label="Grafik hasil per run">`;
+  for (let i = 0; i <= 4; i++) { const v = Math.round(maks * i / 4), y = H - bawah - skala(v); s += `<line x1="${kiri}" x2="${W}" y1="${y}" y2="${y}" stroke="var(--garis)"/><text x="${kiri - 4}" y="${y + 3}" text-anchor="end">${v}</text>`; }
+  runs.forEach((r, i) => {
+    let y = H - bawah; const x = kiri + i * lebar + 1, w = Math.max(lebar - 2, 1);
+    const judul = `${tgl(r.waktu)} — ${r.total} test\n${kunci.map(([k]) => k + ': ' + (r.status[k] || 0)).join('\n')}\n${r.modul.join(', ')}`;
+    s += `<g><title>${esc(judul)}</title>`;
+    for (const [k, c] of kunci) { const v = r.status[k] || 0; if (!v) continue; const h = skala(v); y -= h; s += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="var(--${c})"/>`; }
+    s += `<rect x="${x}" y="${atas}" width="${w}" height="${H - bawah - atas}" fill="transparent"/></g>`;
+    if (i % Math.ceil(runs.length / 8) === 0) s += `<text x="${x + w / 2}" y="${H - 8}" text-anchor="middle">${new Date(r.waktu).toLocaleDateString('id-ID', { day: '2-digit', month: 'short' })}</text>`;
+  });
+  el.innerHTML = s + '</svg>';
+}
+window.addEventListener('resize', () => { if (OV && location.hash.replace('#', '') in { '': 1, overview: 1 }) gambarGrafik(OV.runs.slice(-40)); });
+
+/* ---------------- AUTOMATION ---------------- */
+let PILIH = ambilLokal('pilih', []);
+let SUITE = [];
+let grupBuka = ambilLokal('grupBuka', {});
+async function muatBat() {
+  try { BAT = await api('/api/bat'); SUITE = await api('/api/suite'); } catch (e) { $('#daftarBat').innerHTML = '<div class="kosong">' + esc(e.message) + '</div>'; return; }
+  PILIH = PILIH.filter(id => BAT.some(b => b.id === id));
+  renderBat(); renderSuite(); renderStatusAtas();
+}
+['#cariBat', '#filterJenis', '#filterHasil'].forEach(s => $(s).addEventListener('input', renderBat));
+function renderBat() {
+  const q = $('#cariBat').value.toLowerCase().trim(), jenis = $('#filterJenis').value, fh = $('#filterHasil').value;
+  const cocok = BAT.filter(b => b.jenis !== 'KHUSUS')
+    .filter(b => !q || (b.nama + ' ' + b.menu + ' ' + b.id + ' ' + b.ket).toLowerCase().includes(q))
+    .filter(b => !jenis || b.jenis === jenis)
+    .filter(b => !fh || (fh === 'belum' ? !b.terakhir : b.terakhir && b.terakhir.gagal > 0));
+  const grup = {};
+  for (const b of cocok) (grup[b.menu] = grup[b.menu] || []).push(b);
+  const html = Object.keys(grup).sort().map(menu => {
+    const isi = grup[menu];
+    const gagal = isi.filter(b => b.terakhir && b.terakhir.gagal).length;
+    const buka = q || jenis || fh || grupBuka[menu];
+    return `<details class="grup" data-menu="${esc(menu)}" ${buka ? 'open' : ''}><summary><span class="isi">${esc(menu)} <span class="jml">${isi.length} .bat${gagal ? ` · <span class="c-fail">${gagal} gagal terakhir</span>` : ''}</span></span>
+      <button class="kecil" data-pilihgrup="${esc(menu)}">${isi.every(b => PILIH.includes(b.id)) ? '☐ Batal pilih grup' : '☑ Pilih grup'}</button>
+      <button class="kecil utama" data-run="grup" data-grup="${esc(menu)}">▶ Run menu ini</button></summary>
+      ${isi.map(barisBat).join('')}</details>`;
+  }).join('');
+  $('#daftarBat').innerHTML = html || '<div class="kosong">Tidak ada .bat yang cocok</div>';
+  document.querySelectorAll('#daftarBat details').forEach(d => d.addEventListener('toggle', () => { grupBuka[d.dataset.menu] = d.open; simpanLokal('grupBuka', grupBuka); }));
+  renderStatusAtas();
+}
+function barisBat(b) {
+  const t = b.terakhir;
+  const terakhir = t ? `${tgl(t.mulai)} · ${durasi(t.durasiMs)}<br>${ringkasHasil(t)}` : '<span class="c-pending">belum pernah via dashboard</span>';
+  const dipilih = PILIH.indexOf(b.id);
+  return `<div class="bat" data-id="${esc(b.id)}">
+    <input type="checkbox" data-cek="${esc(b.id)}" ${dipilih >= 0 ? 'checked' : ''} title="Pilih untuk suite">
+    <div class="nama">${esc(b.nama)}${b.permanen ? ' <span class="lencana c-fail" title="Ada test yang membuat data permanen">permanen</span>' : ''}<small>${esc(b.id.split('/').pop())}${dipilih >= 0 ? ` · urutan #${dipilih + 1}` : ''}</small></div>
+    <div class="jenis"><span class="lencana ${b.jenis === 'API' ? 'c-pending' : 'c-flaky'}">${b.jenis}</span></div>
+    <div class="terakhir">${terakhir}</div>
+    <div style="display:flex;gap:6px"><button class="kecil" data-info>ⓘ</button>${t ? (t.laporan || []).slice(-1).map(f => `<a class="kecil tombol" style="padding:3px 8px;font-size:12px" href="/hasil/${encodeURIComponent(f)}" target="_blank" title="Buka laporan run terakhir">📄</a>`).join('')
+      + (t.galeri ? `<a class="kecil tombol" style="padding:3px 8px;font-size:12px" href="#galeri/${t.galeri}" title="Galeri screenshot run terakhir">📷</a>` : '')
+      + `<a class="kecil tombol" style="padding:3px 8px;font-size:12px" href="/api/log/${t.runId}" target="_blank" title="Log run terakhir">log</a>` : ''}<button class="kecil utama" data-run="satu">▶ Run</button></div>
+    <div class="ket">${esc(b.ket || 'Tidak ada keterangan di file .bat')}</div></div>`;
+}
+$('#daftarBat').addEventListener('click', (e) => {
+  const t = e.target;
+  const baris = t.closest('.bat');
+  if (t.matches('[data-info]')) baris.classList.toggle('buka');
+  else if (t.matches('[data-run="satu"]')) jalankan([baris.dataset.id]);
+  else if (t.matches('[data-run="grup"]')) { e.preventDefault(); jalankan(BAT.filter(b => b.menu === t.dataset.grup).map(b => b.id)); }
+  else if (t.matches('[data-pilihgrup]')) {
+    // tombol bolak-balik: semua .bat yang TAMPIL di grup ini sudah dicentang → hapus centangnya; belum semua → centang semua
+    e.preventDefault();
+    const ids = [...t.closest('details').querySelectorAll('.bat')].map(el => el.dataset.id);
+    if (ids.every(id => PILIH.includes(id))) PILIH = PILIH.filter(id => !ids.includes(id));
+    else for (const id of ids) if (!PILIH.includes(id)) PILIH.push(id);
+    simpanLokal('pilih', PILIH); renderBat();
+  }
+});
+$('#daftarBat').addEventListener('change', (e) => {
+  const id = e.target.dataset.cek; if (!id) return;
+  if (e.target.checked) { if (!PILIH.includes(id)) PILIH.push(id); } else PILIH = PILIH.filter(x => x !== id);
+  simpanLokal('pilih', PILIH); renderBat();
+});
+function updatePilih() {
+  $('#infoPilih').textContent = PILIH.length + ' dipilih';
+  $('#btnJalankanPilih').disabled = !PILIH.length || sedangJalan();
+  $('#btnSimpanSuite').disabled = !PILIH.length;
+}
+$('#btnBersihPilih').onclick = () => { PILIH = []; simpanLokal('pilih', PILIH); renderBat(); };
+$('#btnJalankanPilih').onclick = () => jalankan(PILIH.slice());
+$('#btnSemua').onclick = async () => {
+  const v = await modal('Run Semua Modul', '<p>Menjalankan <b>jalankan-semua.bat</b>: 3 kelompok (master data + API, tarif–akses, keberangkatan), login ulang sebelum tiap kelompok.</p><p class="redup">Perkiraan 1,5–2,5 jam. Test data permanen dilewati.</p>', [{ label: 'Batal', nilai: false }, { label: '▶ Jalankan semua', nilai: true, kelas: 'utama' }]);
+  if (v) jalankan(['jalankan-semua.bat'], { tanpaKonfirmasi: true });
+};
+$('#btnLoginWeb').onclick = async () => {
+  const v = await modal('Simpan login web Ferizy', '<p>Browser akan terbuka. <b>Login sendiri</b> di sana (ada Cloudflare Turnstile), lalu sesi disimpan ke <code>web-auth.json</code>.</p>', [{ label: 'Batal', nilai: false }, { label: 'Buka browser login', nilai: true, kelas: 'utama' }]);
+  if (v) jalankan(['simpan-login-web.bat'], { tanpaKonfirmasi: true });
+};
+$('#btnBukaSemua').onclick = () => { const semua = [...document.querySelectorAll('#daftarBat details')]; const buka = semua.some(d => !d.open); semua.forEach(d => d.open = buka); };
+
+function renderSuite() {
+  $('#daftarSuite').innerHTML = SUITE.length ? '<span class="redup">Suite tersimpan:</span> ' + SUITE.map((s, i) =>
+    `<span class="pil"><b>${esc(s.nama)}</b> <span class="redup">${s.ids.length} .bat</span>
+     <button class="kecil utama" data-suite-run="${i}" data-run="suite">▶</button><button class="kecil" data-suite-isi="${i}" title="Muat ke pilihan">✎</button><button class="kecil" data-suite-hapus="${i}" title="Hapus suite">✕</button></span>`).join(' ')
+    : '<span class="redup" style="font-size:12px">Belum ada suite. Centang beberapa .bat (urutan centang = urutan jalan), lalu “Simpan jadi suite”.</span>';
+  renderStatusAtas();
+}
+$('#daftarSuite').addEventListener('click', async (e) => {
+  const t = e.target;
+  if (t.dataset.suiteRun != null) jalankan(SUITE[+t.dataset.suiteRun].ids);
+  if (t.dataset.suiteIsi != null) { PILIH = SUITE[+t.dataset.suiteIsi].ids.slice(); simpanLokal('pilih', PILIH); renderBat(); toast('Suite dimuat ke pilihan.'); }
+  if (t.dataset.suiteHapus != null) {
+    const s = SUITE[+t.dataset.suiteHapus];
+    if (await modal('Hapus suite?', `<p>Suite <b>${esc(s.nama)}</b> dihapus (file .bat-nya tidak terpengaruh).</p>`, [{ label: 'Batal', nilai: false }, { label: 'Hapus', nilai: true, kelas: 'bahaya' }])) {
+      SUITE = await api('/api/suite', { suite: SUITE.filter(x => x !== s) }); renderSuite();
+    }
+  }
+});
+$('#btnSimpanSuite').onclick = async () => {
+  const v = await modal('Simpan suite', `<p>${PILIH.length} .bat, berurutan:</p><ol class="redup" style="font-size:12px;max-height:160px;overflow:auto">${PILIH.map(id => { const b = BAT.find(x => x.id === id); return '<li>' + esc(b ? b.menu + ' › ' + b.nama + (b.jenis === 'API' ? ' (API)' : '') : id) + '</li>'; }).join('')}</ol><input type="text" id="namaSuite" placeholder="Nama suite, mis. Regresi Tarif" style="width:100%">`,
+    [{ label: 'Batal', nilai: false }, { label: 'Simpan', nilai: true, kelas: 'utama' }]);
+  if (!v) return;
+  const nama = ($('#namaSuite').value || '').trim();
+  if (!nama) return toast('Nama suite wajib diisi.');
+  SUITE = await api('/api/suite', { suite: SUITE.filter(s => s.nama !== nama).concat([{ nama, ids: PILIH.slice() }]) });
+  renderSuite(); toast('Suite disimpan.');
+};
+
+/* tombol untuk membuka lagi hasil sebuah run (tab laporan yang terlanjur ditutup bisa dibuka dari sini) */
+function tombolHasil(c, kecil) {
+  const k = kecil ? 'kecil ' : '';
+  // laporan bernama modul (laporan-kru-….html) diutamakan; salinan otomatis bercap waktu hanya dipakai bila tidak ada
+  const semua = c.laporan || [];
+  const khusus = semua.filter(f => !/^laporan-\d{4}-\d\d-\d\d_/.test(f));
+  const laporan = khusus.length ? khusus : semua.slice(-1);
+  return laporan.map((f, i) => `<a href="/hasil/${encodeURIComponent(f)}" target="_blank"><button class="${k}utama">📄 Buka laporan${laporan.length > 1 ? ' ' + (i + 1) : ''}</button></a>`).join('')
+    + (c.galeri ? `<a href="#galeri/${c.galeri}"><button class="${k}">📷 Galeri screenshot</button></a>` : `<button class="${k}" disabled title="Run ini belum punya album screenshot">📷 Galeri (tidak ada)</button>`)
+    + `<a href="/api/log/${c.runId}" target="_blank"><button class="${k}">🧾 Log</button></a>`
+    + (laporan.length ? '' : `<a href="/hasil/laporan-terbaru.html" target="_blank"><button class="${k}" title="Laporan khusus run ini tidak ditemukan; buka laporan terbaru">📄 Laporan terbaru</button></a>`);
+}
+/* ---------------- MONITORING ---------------- */
+function renderAktifKepala() {
+  const a = STATUS.aktif, el = $('#panelAktif');
+  if (!a) {
+    const c = terakhirSelesai;
+    el.innerHTML = `<div class="alat"><b class="isi">Tidak ada automation yang berjalan.</b><a href="#automation"><button class="utama">Ke Automation</button></a></div>` +
+      (c ? `<div class="redup">Terakhir: <b style="text-transform:capitalize">${esc(c.nama)}</b> selesai ${tgl(c.selesai)} · ${durasi(c.durasiMs)} · ${ringkasHasil(c)}</div>
+        <div class="alat" style="margin:10px 0 0">${tombolHasil(c)}</div>` : '');
+    return;
+  }
+  const selesai = a.lulus + a.gagal + a.lewat, total = Math.max(a.total, selesai);
+  const pct = (v) => total ? (v / total * 100) + '%' : '0%';
+  el.innerHTML = `<div class="alat"><span class="titik hidup"></span><b class="isi" style="text-transform:capitalize">${esc(a.nama)} <span class="redup" style="text-transform:none;font-weight:400">· ${esc(a.menu)}${a.permanen ? ' · <span class="c-fail">data permanen ikut</span>' : ''}</span></b>
+      <a class="pil" href="#galeri/run-${a.runId}" style="text-decoration:none">📷 galeri langsung</a><span class="pil">⏱ ${durasi(Date.now() - a.mulai)}</span><button class="bahaya" onclick="stop()">■ Stop</button></div>
+    <div class="progres" title="${selesai}/${total}"><div style="width:${pct(a.lulus)};background:var(--pass)"></div><div style="width:${pct(a.gagal)};background:var(--fail)"></div><div style="width:${pct(a.lewat)};background:var(--skip)"></div></div>
+    <div class="alat" style="margin:8px 0 0"><span><b>${selesai}</b>/${total || '?'} test selesai</span>
+      <span class="c-pass">${a.lulus} lulus</span><span class="c-fail">${a.gagal} gagal</span><span class="c-skip">${a.lewat} dilewati</span>
+      <span class="redup isi" style="text-align:right">${a.testTerakhir ? 'Terakhir selesai: ' + esc(pendekJudul(a.testTerakhir)) : 'Menyiapkan (login ulang / memulai Playwright)…'}</span></div>
+    ${STATUS.antrean.length ? `<div class="redup" style="font-size:12px;margin-top:6px">Antrean berikutnya: ${STATUS.antrean.map((x, i) => (i + 1) + '. ' + esc(x.nama)).join(' · ')}</div>` : ''}`;
+}
+const pendekJudul = (j) => j.split('›').slice(-2).join('›').trim();
+function renderTestAktif() {
+  const daftar = TESTS.filter(t => !t.diganti).slice().reverse();
+  $('#tabelTestAktif').innerHTML = '<tr><th>#</th><th>Status</th><th>Test case</th><th class="angka">Durasi</th></tr>' + (daftar.length ? daftar.map(t =>
+    `<tr><td class="redup">${t.no}</td><td>${t.status === 'passed' ? '<span class="lencana c-pass">Passed</span>' : t.status === 'failed' ? '<span class="lencana c-fail">Failed</span>' : '<span class="lencana c-skip">Skipped</span>'}${t.retry ? ' <span class="lencana c-flaky">retry ' + t.retry + '</span>' : ''}</td><td style="font-size:12px">${esc(pendekJudul(t.judul))}</td><td class="angka">${t.durasi != null ? durasi(t.durasi) : '–'}</td></tr>`).join('')
+    : '<tr><td colspan=4 class="kosong">Belum ada test yang selesai</td></tr>');
+}
+function kelasLog(b) {
+  if (/^\s*(✘|x)\s+\d+|Error|error:|\[!\]|FAIL|failed|Timeout/i.test(b)) return 'e';
+  if (/^\s*(✓|ok)\s+\d+|passed/.test(b)) return 'o';
+  if (/^\s*-\s+\d+|skipped|flaky/i.test(b)) return 's';
+  if (/^\[|^\s*\[\d\/\d\]|QA HUB/.test(b)) return 'q';
+  return '';
+}
+function tambahLogDom(b) {
+  if ($('#logGagalSaja').checked && kelasLog(b) !== 'e') return;
+  const el = $('#log'); const ph = el.querySelector('.ph'); if (ph) ph.remove(); const span = document.createElement('span'); const k = kelasLog(b); if (k) span.className = k;
+  span.textContent = b + '\n'; el.appendChild(span);
+  while (el.childNodes.length > 5000) el.removeChild(el.firstChild);
+  if ($('#logIkut').checked) el.scrollTop = el.scrollHeight;
+}
+function renderLog() { $('#log').innerHTML = LOG.length ? '' : '<span class="redup ph">(log akan muncul di sini saat automation berjalan)\n</span>'; LOG.forEach(tambahLogDom); }
+$('#logGagalSaja').onchange = renderLog;
+function renderAktif() { renderAktifKepala(); renderTestAktif(); renderLog(); }
+
+async function muatRiwayat() {
+  let r; try { r = await api('/api/riwayat'); } catch (e) { return; }
+  if (r.length) terakhirSelesai = r[0];
+  if (!STATUS.aktif) renderAktifKepala();
+  $('#tabelRiwayat').innerHTML = '<tr><th>Mulai</th><th>Automation</th><th class="angka">Durasi</th><th>Hasil</th><th>Bukti</th></tr>' + (r.length ? r.slice(0, 100).map((c, i) => `
+    <tr><td style="white-space:nowrap">${tgl(c.mulai)}</td>
+      <td><b style="text-transform:capitalize">${esc(c.nama)}</b><br><span class="redup" style="font-size:11px">${esc(c.menu)}${c.jenis === 'API' ? ' · API' : ''}${c.permanen ? ' · permanen' : ''}</span></td>
+      <td class="angka">${durasi(c.durasiMs)}</td><td>${ringkasHasil(c)}</td>
+      <td style="font-size:12px"><a href="/api/log/${c.runId}" target="_blank">log</a>${c.galeri ? ` · <a href="#galeri/${c.galeri}">📷 galeri</a>` : ''}${c.laporan.map(f => ` · <a href="/hasil/${encodeURIComponent(f)}" target="_blank">laporan</a>`).join('')}${c.gagalDetail.length ? ` · <a href="#" data-gagal="${i}">${c.gagalDetail.length} gagal ▾</a>` : ''}</td></tr>
+    <tr id="gagal-${i}" style="display:none"><td></td><td colspan=4>${c.gagalDetail.map(g => `<div class="detail-gagal"><span class="lencana ${g.status === 'FAIL' ? 'c-fail' : g.status === 'FLAKY' ? 'c-flaky' : 'c-blocked'}">${g.status}</span> <b>${esc(g.nama)}</b> <span class="redup">${esc(g.berkas)}</span>\n${esc(g.alasan || '(tanpa pesan)')}${g.bukti.map(bk => `\n<a href="/hasil/${bk.replace(/\\/g, '/').split('/').map(encodeURIComponent).join('/')}" target="_blank">📷 ${esc(bk)}</a>`).join('')}</div>`).join('')}</td></tr>`).join('')
+    : '<tr><td colspan=5 class="kosong">Belum ada run dari dashboard</td></tr>');
+}
+$('#tabelRiwayat').addEventListener('click', (e) => { const i = e.target.dataset.gagal; if (i == null) return; e.preventDefault(); const tr = $('#gagal-' + i); tr.style.display = tr.style.display === 'none' ? '' : 'none'; });
+
+/* ---------------- GALERI ---------------- */
+let ALBUM = null, ALBUM_DATA = null, FILTER_FOTO = '', DAFTAR_FOTO = [], POSISI = 0, pollGaleri = null;
+const ukuran = (b) => b > 1e9 ? (b / 1e9).toFixed(1) + ' GB' : b > 1e6 ? (b / 1e6).toFixed(0) + ' MB' : Math.round(b / 1e3) + ' KB';
+const urlHasil = (p) => '/hasil/' + String(p).replace(/\\/g, '/').split('/').map(encodeURIComponent).join('/');
+const LABEL_ST = { passed: ['Lulus', 'c-pass'], failed: ['Gagal', 'c-fail'], flaky: ['Flaky', 'c-flaky'], skipped: ['Dilewati', 'c-skip'] };
+async function muatDaftarAlbum(pilih) {
+  let daftar = []; try { daftar = await api('/api/galeri'); } catch (e) { toast(e.message); }
+  const sel = $('#pilihAlbum');
+  if (!daftar.length) { sel.innerHTML = '<option>Belum ada album</option>'; $('#galeri').innerHTML = '<div class="kosong">Belum ada screenshot. Jalankan automation dulu. Setiap run membuat satu album di hasil\\bukti\\run-…</div>'; $('#infoAlbum').textContent = ''; return; }
+  sel.innerHTML = daftar.map(g => `<option value="${g.folder}">${g.aktif ? '● ' : ''}${tgl(g.waktu)} · ${esc(g.nama || g.folder)} — ${g.test} test, ${g.foto} foto${g.gagal ? ', ' + g.gagal + ' gagal' : ''} (${ukuran(g.ukuran)})</option>`).join('');
+  ALBUM = pilih && daftar.some(g => g.folder === pilih) ? pilih : (ALBUM && daftar.some(g => g.folder === ALBUM) ? ALBUM : daftar[0].folder);
+  sel.value = ALBUM;
+  muatAlbum();
+}
+$('#pilihAlbum').onchange = () => { ALBUM = $('#pilihAlbum').value; history.replaceState(null, '', '#galeri/' + ALBUM); muatAlbum(); };
+async function muatAlbum() {
+  clearTimeout(pollGaleri);
+  if (!ALBUM) return;
+  try { ALBUM_DATA = await api('/api/galeri/' + encodeURIComponent(ALBUM)); } catch (e) { return toast(e.message); }
+  renderGaleri();
+  const live = STATUS.aktif && ALBUM === 'run-' + STATUS.aktif.runId;
+  if (live && location.hash.startsWith('#galeri')) pollGaleri = setTimeout(muatAlbum, 3000);
+}
+$('#filterFoto').addEventListener('click', (e) => { if (e.target.dataset.f == null) return; FILTER_FOTO = e.target.dataset.f; document.querySelectorAll('#filterFoto [data-f]').forEach(b => b.classList.toggle('utama', b === e.target)); renderGaleri(); });
+$('#cariFoto').oninput = () => renderGaleri();
+function renderGaleri() {
+  const entri = (ALBUM_DATA && ALBUM_DATA.entri) || [];
+  const q = $('#cariFoto').value.toLowerCase().trim();
+  // kelompok MODUL = file test (mis. UI\kru.spec.ts → "Kru"), urut sesuai modul yang lebih dulu berjalan
+  const urutModul = new Map();
+  for (const e of entri.slice().sort((a, b) => a.no - b.no)) if (!urutModul.has(e.berkas)) urutModul.set(e.berkas, urutModul.size);
+  DAFTAR_FOTO = entri.slice().sort((a, b) => urutModul.get(a.berkas) - urutModul.get(b.berkas) || a.no - b.no)
+    .filter(e => !FILTER_FOTO || (FILTER_FOTO === 'temuan' ? e.temuan.length : FILTER_FOTO === 'api' ? e.proyek === 'api' : e.status === FILTER_FOTO))
+    .filter(e => !q || (e.idTest + ' ' + e.nama + ' ' + e.berkas).toLowerCase().includes(q));
+  const hit = (f) => entri.filter(f).length;
+  $('#infoAlbum').textContent = `${urutModul.size} modul · ${entri.length} test · ${hit(e => e.status === 'failed')} gagal · ${hit(e => e.temuan.length)} temuan${ALBUM_DATA && !ALBUM_DATA.selesai ? ' · masih berjalan…' : ''}`;
+  if (!DAFTAR_FOTO.length) { $('#galeri').innerHTML = '<div class="kosong">Tidak ada foto yang cocok dengan filter</div>'; return; }
+  const grup = new Map();
+  DAFTAR_FOTO.forEach((e, i) => { if (!grup.has(e.berkas)) grup.set(e.berkas, []); grup.get(e.berkas).push([e, i]); });
+  $('#galeri').innerHTML = [...grup].map(([berkas, isi]) => {
+    const semua = entri.filter(e => e.berkas === berkas);
+    const lulus = semua.filter(e => e.status === 'passed' || e.status === 'flaky').length, gagal = semua.filter(e => e.status === 'failed').length;
+    const temuan = semua.filter(e => e.temuan.length).length, foto = semua.reduce((n, e) => n + e.gambar.length + e.bukti.length, 0);
+    const tutup = galeriTutup[berkas] ? '' : 'open';
+    return `<details class="grup" data-berkas="${esc(berkas)}" ${tutup}><summary><span class="isi">${esc(namaModulFoto(semua))}
+        <span class="jml">${esc(berkas)} · ${semua.length} test · ${foto} foto</span></span>
+        <span class="c-pass">${lulus}✓</span>${gagal ? ` <span class="c-fail">${gagal}✗</span>` : ''}${temuan ? ` <span class="lencana c-temuan">${temuan} temuan</span>` : ''}</summary>
+      <div class="galeri" style="padding:12px">${isi.map(([e, i]) => kartuFoto(e, i)).join('')}</div></details>`;
+  }).join('');
+  document.querySelectorAll('#galeri details').forEach(d => d.addEventListener('toggle', () => { galeriTutup[d.dataset.berkas] = !d.open; }));
+}
+const galeriTutup = {};
+// nama modul yang enak dibaca: bagian judul describe sebelum " — " (mis. "Kru — tampilan" → "Kru"), atau nama file
+function namaModulFoto(semua) {
+  const hitung = {};
+  for (const e of semua) { const d = e.nama.split(' > ')[0].split(/\s+[—–-]\s+/)[0].trim(); hitung[d] = (hitung[d] || 0) + 1; }
+  const terbanyak = Object.entries(hitung).sort((a, b) => b[1] - a[1])[0];
+  const dariFile = (semua[0].berkas.split(/[\\/]/).pop() || '').replace(/\.spec\.ts$/, '').replace(/-ubah$/, '').replace(/-/g, ' ');
+  return (terbanyak && terbanyak[0].length <= 40 ? terbanyak[0] : dariFile) + (semua[0].proyek === 'api' ? ' (API)' : '');
+}
+function kartuFoto(e, i) {
+  const [lbl, kls] = LABEL_ST[e.status] || [e.status, ''];
+  const gb = [...e.gambar, ...e.bukti];
+  // gambar sampul: foto MOMEN HASIL terakhir (bukan layar akhir setelah data dibersihkan)
+  const label = e.label || [];
+  let sampul = gb.length - 1;
+  // (pemeriksaan "not.…" biasanya sesudah data dibersihkan → bukan sampul yang menarik)
+  for (let k = e.gambar.length - 1; k >= 0; k--) if (label[k] && !/Layar akhir|(^|\] )(soft\.)?not\./.test(label[k])) { sampul = k; break; }
+  if (e.bukti.length) sampul = gb.length - 1;
+  const isi = gb.length ? `<img loading="lazy" src="${urlHasil(gb[sampul])}" alt="">${gb.length > 1 ? `<span class="jml">${gb.length} foto</span>` : ''}`
+    : e.cetakan ? `<pre>${esc(e.cetakan.slice(0, 900))}</pre>` : '<span class="redup">tanpa foto</span>';
+  return `<div class="foto st-${e.status}" data-i="${i}"><div class="gbr">${isi}</div><div class="bawah">
+    <span class="lencana ${kls}">${lbl}</span>${e.temuan.length ? ' <span class="lencana c-temuan">' + e.temuan.length + ' temuan</span>' : ''}${e.proyek === 'api' ? ' <span class="lencana c-pending">API</span>' : ''}
+    <span class="redup" style="float:right">#${e.no} · ${durasi(e.durasiMs)}</span>
+    <div class="jdl" title="${esc(e.nama)}"><b>${esc(e.idTest)}</b> ${esc(pendekJudul(e.nama.replace(/ > /g, ' › ')))}</div></div></div>`;
+}
+$('#galeri').addEventListener('click', (e) => { const k = e.target.closest('.foto'); if (k) bukaLampu(+k.dataset.i); });
+function bukaLampu(i) {
+  if (!DAFTAR_FOTO.length) return;
+  POSISI = (i + DAFTAR_FOTO.length) % DAFTAR_FOTO.length;
+  const e = DAFTAR_FOTO[POSISI];
+  const [lbl] = LABEL_ST[e.status] || [e.status];
+  const gb = [...e.gambar, ...e.bukti];
+  $('#lampuJudul').innerHTML = `<b>${POSISI + 1}/${DAFTAR_FOTO.length}</b> · ${lbl} · <b>${esc(e.idTest)}</b> ${esc(e.nama)} <span style="color:#8b949e">· ${esc(e.berkas)} · ${durasi(e.durasiMs)}${e.percobaan > 1 ? ' · percobaan ' + e.percobaan : ''}</span>`;
+  const ket = (g, k) => e.bukti.includes(g) ? 'Bukti temuan (diambil test)'
+    : (e.label && e.label[k]) ? e.label[k] : 'Layar akhir · percobaan ' + (Number((/_r(\d+)/.exec(g) || [0, 0])[1]) + 1);
+  $('#lampuGambar').innerHTML = gb.length ? gb.map((g, k) => `<div style="color:#c9d1d9;font-size:12px;margin:${k ? 18 : 4}px 0 4px;text-align:left"><b>${gb.length > 1 ? `Langkah ${k + 1}/${gb.length}` : 'Foto'}</b> · ${esc(ket(g, k))} <span style="color:#6e7681">${esc(g.split('/').pop())}</span></div><img src="${urlHasil(g)}" alt="">`).join('')
+    : `<pre style="text-align:left;color:#c9d1d9;white-space:pre-wrap">${esc(e.cetakan || 'Tidak ada foto maupun cetakan untuk test ini.')}</pre>`;
+  $('#lampuBuka').href = gb.length ? urlHasil(gb[gb.length - 1]) : '#';
+  $('#lampuBuka').style.display = gb.length ? '' : 'none';
+  const samping = [];
+  if (e.pesan) samping.push('<b style="color:#ff7b72">Pesan galat</b>\n' + esc(e.pesan));
+  if (e.temuan.length) samping.push('<b style="color:#f0883e">Temuan</b>\n' + e.temuan.map(esc).join('\n\n'));
+  if (gb.length && e.cetakan) samping.push('<b>Cetakan test</b>\n' + esc(e.cetakan));
+  $('#lampuSamping').innerHTML = samping.join('\n\n') || '<span style="color:#8b949e">Tidak ada galat atau temuan.</span>';
+  $('#lampuSamping').style.display = samping.length || gb.length ? '' : 'none';
+  $('#lampu').classList.add('tampil');
+}
+const tutupLampu = () => $('#lampu').classList.remove('tampil');
+$('#lampuTutup').onclick = tutupLampu;
+$('#lampuKiri').onclick = () => bukaLampu(POSISI - 1);
+$('#lampuKanan').onclick = () => bukaLampu(POSISI + 1);
+document.addEventListener('keydown', (e) => {
+  if (!$('#lampu').classList.contains('tampil')) return;
+  if (e.key === 'Escape') tutupLampu(); else if (e.key === 'ArrowLeft') bukaLampu(POSISI - 1); else if (e.key === 'ArrowRight') bukaLampu(POSISI + 1);
+});
+$('#btnBersihGaleri').onclick = async () => {
+  const n = await modal('Bersihkan foto run lama', '<p>Simpan album terbaru sebanyak:</p><select id="sisakanAlbum"><option>5</option><option selected>10</option><option>20</option><option>50</option></select> <span class="redup">album</span><p class="redup" style="font-size:12px">Yang dihapus hanya folder <code>hasil\\bukti\\run-…</code>. Screenshot temuan lama di <code>hasil\\bukti\\</code> dan laporan HTML tidak disentuh.</p>',
+    [{ label: 'Batal', nilai: null }, { label: 'Lanjut', nilai: 'ok', kelas: 'utama' }]);
+  if (!n) return;
+  const sisakan = +$('#sisakanAlbum').value;
+  const cek = await api('/api/galeri/bersihkan', { sisakan, cekSaja: true });
+  if (!cek.jumlah) return toast('Tidak ada album yang perlu dihapus (album ≤ ' + sisakan + ').');
+  const ok = await modal('Hapus permanen?', `<p><b>${cek.jumlah} album</b> lama (${ukuran(cek.ukuran)}) akan <b>dihapus permanen</b> dari disk, tidak masuk Recycle Bin.</p><div class="redup" style="font-size:12px;max-height:140px;overflow:auto">${cek.folder.map(esc).join('<br>')}</div>`,
+    [{ label: 'Batal', nilai: false }, { label: 'Hapus permanen', nilai: true, kelas: 'bahaya' }]);
+  if (!ok) return;
+  const h = await api('/api/galeri/bersihkan', { sisakan, cekSaja: false });
+  toast(`${h.jumlah} album dihapus (${ukuran(h.ukuran)}).`); muatDaftarAlbum(null);
+};
+
+/* ---------------- mulai ---------------- */
+const VERSI_HALAMAN = 3;
+async function cekVersi() {
+  let lama = false;
+  try { const r = await fetch('/api/versi'); if (!r.ok) lama = true; else { const v = await r.json(); lama = v.perluBukaUlang || v.versi < VERSI_HALAMAN; } } catch { return; }
+  $('#bannerVersi').style.display = lama ? '' : 'none';
+}
+setInterval(cekVersi, 60000);
+(async () => {
+  cekVersi();
+  sambung();
+  try { BAT = await api('/api/bat'); } catch {}
+  try { STATUS = await api('/api/status'); if (STATUS.aktif) await muatLogAktif(); } catch {}
+  pindah();
+})();
+</script>
+</body>
+</html>

@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './pages/uji'; // expect memotret setiap pemeriksaan layar (galeri)
 import { LimitPage, limitAPI, bersihkanLimitQA } from './pages/limit.pages';
 import { acak } from './pages/master-lain.pages';
 import { cekTemuan } from './pages/kapasitas.pages';

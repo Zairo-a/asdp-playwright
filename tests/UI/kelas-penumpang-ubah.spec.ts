@@ -1,4 +1,4 @@
-import { test, expect, type BrowserContextOptions } from '@playwright/test';
+import { test, expect, type BrowserContextOptions } from './pages/uji'; // expect memotret setiap pemeriksaan layar (galeri)
 import { KelasPage, acak, barisAPI, bersihkanQA, kelasDiFormKapal } from './pages/penumpang.pages';
 import { buatKapalQA } from './pages/golongan.pages';
 import { bersihkanKapalQA } from './pages/kapal.pages';

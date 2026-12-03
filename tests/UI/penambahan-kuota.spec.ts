@@ -1,4 +1,4 @@
-import { test, expect, type Page, type Locator } from '@playwright/test';
+import { test, expect, type Page, type Locator } from './pages/uji'; // expect memotret setiap pemeriksaan layar (galeri)
 import fs from 'fs';
 import { cekTemuan } from './pages/kapasitas.pages';
 import { buktiTC } from './pages/bukti-tc';

@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './pages/uji'; // expect memotret setiap pemeriksaan layar (galeri)
 import { PajakPage, KomponenPage, GrupKomponenPage, bersihkanTarifQA, barisTarifAPI, unik } from './pages/tarif-komponen.pages';
 import { AturanHargaPage, hariDepan } from './pages/aturan-harga.pages';
 import { cekTemuan } from './pages/kapasitas.pages';

@@ -1,4 +1,4 @@
-import { test, expect, type Page, type Locator, type Browser } from '@playwright/test';
+import { test, expect, type Page, type Locator, type Browser } from './pages/uji'; // expect memotret setiap pemeriksaan layar (galeri)
 import * as fs from 'fs';
 import * as path from 'path';
 import { KategoriNotifPage, TemplateNotifPage, KirimNotifPage, TriggerNotifPage, bersihkanNotifQA, barisNotif, unik } from './pages/notifikasi.pages';
