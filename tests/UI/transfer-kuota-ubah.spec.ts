@@ -74,8 +74,19 @@ test.describe('Transfer Kuota — ajukan lalu batalkan', () => {
     const st = t.form.getByRole('status');
     await expect(st).toContainText('Kebijakan terpenuhi', { timeout: 15_000 });
     await expect(st, 'harus lewat approval (tidak langsung diterapkan)').toContainText(/[1-9] level approval/);
+    const kirim: string[] = [];
+    page.on('response', async (x) => {
+      if (x.request().method() === 'POST' && /transfers/.test(x.url())) kirim.push(`${x.status()} ${x.url().replace(/^.*\/api\/proxy\//, '')} ${(await x.text().catch(() => '')).slice(0, 200)}`);
+    });
     await t.fBtn('Ajukan').click();
+    // 3 Des 2026: muncul konfirmasi "Simpan pengajuan transfer kuota?" berisi ringkasan item
+    const konfirmasi = page.getByRole('alertdialog').or(page.locator('[role="dialog"]').filter({ hasText: 'Simpan pengajuan transfer kuota?' })).last();
+    await expect(konfirmasi).toContainText('Simpan pengajuan transfer kuota?', { timeout: 10_000 });
+    await expect(konfirmasi).toContainText(/REGULER.*Retail\s*→\s*Mitra\s*·\s*1/);
+    await konfirmasi.getByRole('button', { name: 'Simpan', exact: true }).click();
     const toast = await t.teksToast();
+    await page.waitForTimeout(1_500);
+    console.log(`[INFO] TF-30 POST: ${kirim.join(' || ') || '(tidak ada POST transfers)'}`);
     const baru = (await barisTransferAPI(request)).find((x) => x.reason === ALASAN);
     if (baru) { id = baru.id; kode = baru.code ?? `#${baru.id}`; }
     expect(toast, `pesan: ${(await t.pesan()).join(' / ')}`).toMatch(/berhasil|diajukan|dikirim/i);
