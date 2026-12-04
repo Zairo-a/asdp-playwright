@@ -23,6 +23,11 @@ if errorlevel 1 (
 echo.
 echo [2/3] Menjalankan test KATEGORI BARANG ^& HEWAN...
 call npx playwright test --project=ui "UI.kategori-barang"
+set HASIL_UI=%errorlevel%
+
+echo.
+echo [video] Rekam video alur positif (bila ada test layar gagal, video diberi tanda peringatan)...
+call "%~dp0..\_rekam-video.bat" kategori-barang %HASIL_UI%
 
 echo.
 echo [3/3] Selesai. Membuka laporan...

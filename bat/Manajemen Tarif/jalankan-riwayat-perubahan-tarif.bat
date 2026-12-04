@@ -24,6 +24,11 @@ if errorlevel 1 (
 echo.
 echo [2/3] Menjalankan test RIWAYAT PERUBAHAN TARIF...
 call npx playwright test --project=ui tarif-dasar -g "TR-30 |TR-31 |TR-40 |TR-41 |TR-43 "
+set HASIL_UI=%errorlevel%
+
+echo.
+echo [video] Rekam video alur positif (bila ada test layar gagal, video diberi tanda peringatan)...
+call "%~dp0..\_rekam-video.bat" riwayat-tarif %HASIL_UI%
 
 echo.
 echo [3/3] Selesai. Membuka laporan...

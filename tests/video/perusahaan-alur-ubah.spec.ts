@@ -2,6 +2,7 @@ import { test, expect, type BrowserContextOptions } from '@playwright/test';
 import { PerusahaanPage, acak, bersihkanPerusahaanQA } from '../UI/pages/perusahaan.pages';
 import { Narasi, simpanVideo } from './pages/narasi';
 import { rekamAlur, simpanForm, menuBaris, konfirmasiHapus, cekDiFormKapal } from './pages/alur';
+import { rekamBabak, namaVideo, babakNonaktifAktif, babakHapusMassal, type Babak } from './pages/jelajah';
 
 /**
  * VIDEO ALUR POSITIF — PERUSAHAAN (ALLOW_WRITE=1, project "video")
@@ -73,4 +74,46 @@ test('[Video] VID-PR-01 Perusahaan: tambah → muncul di form Kapal → ubah →
       return [await cekDiFormKapal(n, 'Perusahaan', nama, t !== 'hapus', t)];
     },
   });
+});
+
+/**
+ * VIDEO ALUR POSITIF 3 — PERUSAHAAN: Nonaktif = tidak ditawarkan di form Kapal. ID: VID-PR-03
+ * Tambah 2 perusahaan QA → Nonaktifkan satu → HILANG dari pilihan "Perusahaan" form Kapal → Aktifkan → MUNCUL lagi
+ * → hapus massal keduanya (batal dulu). Form Kapal hanya dibuka, tidak disimpan.
+ */
+test('[Video] VID-PR-03 Perusahaan: nonaktif → hilang dari form Kapal → aktif → muncul → hapus massal', async ({ page }) => {
+  test.setTimeout(12 * 60_000);
+  namaVideo('perusahaan-alur-3-status-form-kapal');
+  const n = new Narasi(page, 'Perusahaan');
+  const p = new PerusahaanPage(page);
+  const awal = `${AW}Z${acak(2)}`;
+  const kode = [`${awal}A`, `${awal}B`];
+  const nama = (k: string) => `PT QA VIDEO ${k}`;
+  const tambahDua: Babak = {
+    judul: 'Tambah 2 perusahaan QA',
+    async jalan() {
+      for (const k of kode) {
+        await p.goto();
+        await n.langkah(`Klik "Tambah" → Kode "${k}", Nama "${nama(k)}"`);
+        await p.bukaTambah();
+        await p.isi({ kode: k, nama: nama(k), telepon: '081234567890', email: 'qa.video@example.com', alamat: 'Jl. Uji Video' });
+        await n.sorot(p.form, 1_200);
+        await simpanForm(n, p);
+      }
+      await p.goto({ search: awal });
+      await expect.poll(() => p.totalData()).toBe(2);
+      await n.sorot(p.tabel, 1_800);
+      await n.langkah('✅ 2 perusahaan QA tampil, status Aktif', 1_500);
+    },
+  };
+  const diFormKapal = (harap: boolean) => async () => {
+    await cekDiFormKapal(n, 'Perusahaan', nama(kode[0]), harap, 'ubah');
+    return `form Kapal: ${harap ? 'muncul' : 'tidak ditawarkan'} ✅`;
+  };
+  await page.goto('/companies');
+  await rekamBabak(n, 'Perusahaan · Status & Dampak ke Kapal', 'CMS ASDP (dev) · 2 perusahaan uji QA, dihapus di akhir video', [
+    tambahDua,
+    babakNonaktifAktif(n, p, kode[0], diFormKapal(false), diFormKapal(true)),
+    babakHapusMassal(n, p, awal, 2),
+  ]);
 });

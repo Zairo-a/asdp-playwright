@@ -24,7 +24,7 @@ const path = require('path');
 const { spawn, execFile } = require('child_process');
 
 const PORT = Number(process.env.QA_HUB_PORT || 4477);
-const VERSI = 3;                 // naikkan bila server.js berubah → halaman minta buka ulang server lama
+const VERSI = 5;                // naikkan bila server.js berubah → halaman minta buka ulang server lama
 const MULAI_SERVER = Date.now();
 const AKAR = path.resolve(__dirname, '..');           // folder proyek
 const DIR_DASH = __dirname;
@@ -63,9 +63,9 @@ function daftarBat() {
   for (const menu of menus) {
     for (const f of fs.readdirSync(path.join(DIR_BAT, menu)).filter(f => /\.bat$/i.test(f)).sort()) {
       const abs = path.join(DIR_BAT, menu, f);
-      const api = /-API\.bat$/i.test(f);
-      const nama = f.replace(/^jalankan-/i, '').replace(/\.bat$/i, '').replace(/-API$/i, '').replace(/-/g, ' ');
-      hasil.push({ id: 'bat/' + menu + '/' + f, menu, nama, jenis: api ? 'API' : 'UI', ...bacaKeterangan(abs) });
+      const jenis = /-API\.bat$/i.test(f) ? 'API' : /-VIDEO\.bat$/i.test(f) ? 'VIDEO' : 'UI';
+      const nama = f.replace(/^jalankan-/i, '').replace(/\.bat$/i, '').replace(/-(API|VIDEO)$/i, '').replace(/-/g, ' ');
+      hasil.push({ id: 'bat/' + menu + '/' + f, menu, nama, jenis, ...bacaKeterangan(abs) });
     }
   }
   return hasil;
@@ -128,7 +128,7 @@ function umurSesi() {
   return { cms: sesi('auth.json'), web: sesi('web-auth.json') };
 }
 
-function mulaiRun(id, permanen) {
+function mulaiRun(id, permanen, tanpaVideo) {
   const bat = cariBat(id);
   if (!bat) throw new Error('File .bat tidak dikenal: ' + id);
   const abs = path.join(AKAR, ...id.split('/'));
@@ -137,13 +137,15 @@ function mulaiRun(id, permanen) {
   const env = { ...process.env, FORCE_COLOR: '0', NO_COLOR: '1', CI: '' };
   delete env.ALLOW_PERMANEN;
   if (permanen) env.ALLOW_PERMANEN = '1';
+  delete env.QA_TANPA_VIDEO;
+  if (tanpaVideo) env.QA_TANPA_VIDEO = '1';   // bat/_rekam-video.bat melewati perekaman video
   env.QA_RUN_ID = runId;   // galeri-reporter.ts -> album hasil/bukti/run-<runId>/
   // chcp 65001 → keluaran UTF-8; stdin diabaikan → "pause" di akhir .bat langsung lewat.
   const proc = spawn('cmd.exe', ['/d', '/s', '/c', `"chcp 65001 >nul & call "${abs}""`], {
     cwd: path.dirname(abs), env, windowsHide: true, windowsVerbatimArguments: true, stdio: ['ignore', 'pipe', 'pipe'],
   });
   aktif = {
-    runId, id, nama: bat.nama, menu: bat.menu, jenis: bat.jenis, permanen: !!permanen,
+    runId, id, nama: bat.nama, menu: bat.menu, jenis: bat.jenis, permanen: !!permanen, tanpaVideo: !!tanpaVideo,
     mulai: Date.now(), selesai: null, pid: proc.pid,
     total: 0, lulus: 0, gagal: 0, lewat: 0, testTerakhir: null, tests: [],
     log: [], dihentikan: false, proc, logStream: fs.createWriteStream(logFile, 'utf8'),
@@ -214,6 +216,9 @@ function selesaiRun(run, code) {
     tests: run.tests.filter(t => !t.diganti).map(({ diganti, ...t }) => t),
     kualitas, laporan, gagalDetail,
     galeri: fs.existsSync(path.join(DIR_GALERI, 'run-' + run.runId)) ? 'run-' + run.runId : null,
+    tanpaVideo: !!run.tanpaVideo,
+    // video alur positif yang direkam selama run ini (hasil/video/*.webm yang berubah sejak run mulai)
+    video: daftarVideo().filter(v => v.waktu >= run.mulai - 1000).map(v => v.file),
   };
   const r = bacaRiwayat(); r.push(catatan); simpanRiwayat(r);
   aktif = null;
@@ -221,7 +226,7 @@ function selesaiRun(run, code) {
   if (run.dihentikan) antrean = [];
   const berikut = antrean.shift();
   if (berikut) {
-    try { mulaiRun(berikut.id, berikut.permanen); } catch (e) { kirim('galat', { pesan: e.message }); }
+    try { mulaiRun(berikut.id, berikut.permanen, berikut.tanpaVideo); } catch (e) { kirim('galat', { pesan: e.message }); }
   }
   kirim('status', statusUmum());
 }
@@ -345,6 +350,24 @@ function daftarGaleri() {
       ukuran: ukuranFolder(dir), aktif: !!(aktif && nama === 'run-' + aktif.runId) };
   }).sort((a, b) => b.waktu - a.waktu);
 }
+/** Video alur positif di hasil/video/ (+ keterangan <nama>.json dari tests/video/pages/narasi.ts), urut per modul. */
+const DIR_VIDEO = path.join(DIR_HASIL, 'video');
+function daftarVideo() {
+  let isi = []; try { isi = fs.readdirSync(DIR_VIDEO).filter(f => /\.webm$/i.test(f)); } catch {}
+  return isi.map(f => {
+    const abs = path.join(DIR_VIDEO, f);
+    const dasar = f.replace(/\.webm$/i, '');
+    let ket = {}; try { ket = JSON.parse(fs.readFileSync(path.join(DIR_VIDEO, dasar + '.json'), 'utf8')); } catch {}
+    let st = { size: 0, mtimeMs: 0 }; try { st = fs.statSync(abs); } catch {}
+    const gagal = /-GAGAL$/.test(dasar);
+    const inti = dasar.replace(/-GAGAL$/, '');
+    const m = /^(.*?)-alur(?:-(\d+))?(?:-(.*))?$/.exec(inti) || [];
+    const modul = (m[1] || inti).replace(/-/g, ' ');
+    const urut = m[2] ? Number(m[2]) : 1;
+    const judul = ket.judul || (!m[3] || m[3] === 'positif' ? 'Tambah → dampak → ubah → hapus' : m[3].replace(/-/g, ' '));
+    return { file: 'video/' + f, modul, urut, judul, lulus: ket.lulus ?? !gagal, gagal, pesan: ket.pesan || '', lihatSaja: ket.lihatSaja || '', uiGagal: ket.uiGagal || null, durasiMs: ket.durasiMs || 0, waktu: ket.waktu || st.mtimeMs, ukuran: st.size };
+  }).sort((a, b) => a.modul.localeCompare(b.modul) || a.urut - b.urut || a.file.localeCompare(b.file));
+}
 function bersihkanGaleri(sisakan, cekSaja) {
   const semua = daftarGaleri();
   const hapus = semua.slice(Math.max(0, sisakan)).filter(g => !g.aktif);
@@ -391,8 +414,8 @@ const server = http.createServer(async (req, res) => {
         const ids = Array.isArray(body.ids) ? body.ids : [body.id];
         for (const id of ids) if (!cariBat(id)) return json(res, 400, { galat: 'File .bat tidak dikenal: ' + id });
         if (aktif) return json(res, 409, { galat: 'Masih ada run yang berjalan: ' + aktif.nama + '. Tunggu selesai atau tekan Stop.' });
-        antrean = ids.slice(1).map(id => ({ id, permanen: !!body.permanen }));
-        const runId = mulaiRun(ids[0], !!body.permanen);
+        antrean = ids.slice(1).map(id => ({ id, permanen: !!body.permanen, tanpaVideo: !!body.tanpaVideo }));
+        const runId = mulaiRun(ids[0], !!body.permanen, !!body.tanpaVideo);
         kirim('status', statusUmum());
         return json(res, 200, { runId });
       }
@@ -416,13 +439,14 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/bat') {
       const riwayat = riwayatLengkap();
       const terakhir = {};
-      for (const r of riwayat) terakhir[r.id] = { runId: r.runId, mulai: r.mulai, durasiMs: r.durasiMs, lulus: r.lulus, gagal: r.gagal, lewat: r.lewat, total: r.total, dihentikan: r.dihentikan, temuan: r.temuan, laporan: r.laporan || [], galeri: r.galeri };
+      for (const r of riwayat) terakhir[r.id] = { runId: r.runId, mulai: r.mulai, durasiMs: r.durasiMs, lulus: r.lulus, gagal: r.gagal, lewat: r.lewat, total: r.total, dihentikan: r.dihentikan, temuan: r.temuan, laporan: r.laporan || [], galeri: r.galeri, video: r.video || [] };
       return json(res, 200, daftarBat().map(b => ({ ...b, terakhir: terakhir[b.id] || null })));
     }
     if (p === '/api/status') return json(res, 200, statusUmum());
     if (p === '/api/suite') { try { return json(res, 200, JSON.parse(fs.readFileSync(FILE_SUITE, 'utf8'))); } catch { return json(res, 200, []); } }
     if (p === '/api/log-aktif') return json(res, 200, aktif ? { runId: aktif.runId, log: aktif.log.slice(-3000), tests: aktif.tests } : null);
     if (p === '/api/galeri') return json(res, 200, daftarGaleri());
+    if (p === '/api/video') return json(res, 200, daftarVideo());
     if (p.startsWith('/api/galeri/')) {
       const nama = p.slice('/api/galeri/'.length);
       if (!/^run-[\w-]+$/.test(nama)) return json(res, 400, { galat: 'nama album salah' });

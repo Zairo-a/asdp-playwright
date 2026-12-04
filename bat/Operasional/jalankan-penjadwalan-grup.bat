@@ -23,6 +23,11 @@ if errorlevel 1 (
 echo.
 echo [2/3] Menjalankan test PENJADWALAN GRUP...
 call npx playwright test --project=ui "UI.penjadwalan" -g "JD-2"
+set HASIL_UI=%errorlevel%
+
+echo.
+echo [video] Rekam video alur positif (bila ada test layar gagal, video diberi tanda peringatan)...
+call "%~dp0..\_rekam-video.bat" penjadwalan-grup %HASIL_UI%
 
 echo.
 echo [3/3] Selesai. Membuka laporan...

@@ -2,6 +2,7 @@ import { test, expect, type BrowserContextOptions } from '@playwright/test';
 import { KelasPage, acak, bersihkanQA } from '../UI/pages/penumpang.pages';
 import { Narasi, simpanVideo } from './pages/narasi';
 import { rekamAlur, simpanForm, menuBaris, konfirmasiHapus, cekDiUbahKapal } from './pages/alur';
+import { rekamBabak, namaVideo, babakNonaktifAktif, babakHapusMassal, type Babak } from './pages/jelajah';
 
 /**
  * VIDEO ALUR POSITIF — KELAS PENUMPANG (ALLOW_WRITE=1, project "video")
@@ -72,4 +73,37 @@ test('[Video] VID-KK-01 Kelas Penumpang: tambah → muncul di form Kapal → uba
       return [await cekDiUbahKapal(n, '3/5', 'Kapasitas Penumpang', nama, t !== 'hapus', t)];
     },
   });
+});
+
+/**
+ * VIDEO ALUR POSITIF 3 — KELAS PENUMPANG: 2 kelas QA → nonaktifkan → aktifkan → hapus massal (batal dulu). ID: VID-KK-03
+ */
+test('[Video] VID-KK-03 Kelas Penumpang: tambah 2 kelas → nonaktifkan → aktifkan → hapus massal', async ({ page }) => {
+  test.setTimeout(12 * 60_000);
+  namaVideo('kelas-penumpang-alur-3-status-hapus-massal');
+  const n = new Narasi(page, 'Kelas Penumpang');
+  const p = new KelasPage(page);
+  const awal = `${AW}Z${acak(2)}`;
+  const kode = [`${awal}A`, `${awal}B`];
+  const tambahDua: Babak = {
+    judul: 'Tambah 2 kelas QA',
+    async jalan() {
+      for (const k of kode) {
+        await p.goto();
+        await n.langkah(`Klik "Tambah" → Kode "${k}", Nama "QA VIDEO KELAS ${k}"`);
+        await p.bukaTambah();
+        await p.isi({ kode: k, nama: `QA VIDEO KELAS ${k}` });
+        await n.sorot(p.form, 1_200);
+        await simpanForm(n, p);
+      }
+      await p.goto({ search: awal });
+      await expect.poll(() => p.totalData()).toBe(2);
+      await n.sorot(p.tabel, 1_800);
+      await n.langkah('✅ 2 kelas QA tampil, status Aktif', 1_500);
+    },
+  };
+  await page.goto('/services');
+  await rekamBabak(n, 'Kelas Penumpang · Status & Hapus Massal', 'CMS ASDP (dev) · 2 kelas uji QA, dihapus di akhir video', [
+    tambahDua, babakNonaktifAktif(n, p, kode[0]), babakHapusMassal(n, p, awal, 2),
+  ]);
 });

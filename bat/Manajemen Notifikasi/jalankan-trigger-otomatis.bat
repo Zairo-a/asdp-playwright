@@ -24,6 +24,11 @@ if errorlevel 1 (
 echo.
 echo [2/3] Menjalankan test NOTIFIKASI - TRIGGER OTOMATIS...
 call npx playwright test --project=ui "UI.notifikasi" -g "NT-2[1-3] |NT-T04|NT-30 |NT-35 |NT-42 |NT-46 |NA-01 |NA-10 |NA-2[0-4] "
+set HASIL_UI=%errorlevel%
+
+echo.
+echo [video] Rekam video alur positif (bila ada test layar gagal, video diberi tanda peringatan)...
+call "%~dp0..\_rekam-video.bat" notif-trigger %HASIL_UI%
 
 echo.
 echo [3/3] Selesai. Membuka laporan...

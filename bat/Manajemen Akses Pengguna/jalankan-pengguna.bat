@@ -23,6 +23,11 @@ if errorlevel 1 (
 echo.
 echo [2/3] Menjalankan test PENGGUNA...
 call npx playwright test --project=ui "UI.pengguna"
+set HASIL_UI=%errorlevel%
+
+echo.
+echo [video] Rekam video alur positif (bila ada test layar gagal, video diberi tanda peringatan)...
+call "%~dp0..\_rekam-video.bat" pengguna %HASIL_UI%
 
 echo.
 echo [3/3] Selesai. Membuka laporan...

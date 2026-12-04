@@ -27,6 +27,11 @@ if not exist auth.json (
 echo.
 echo [2/3] Menjalankan semua test Keberangkatan ^& Alokasi...
 call npx playwright test --project=ui keberangkatan
+set HASIL_UI=%errorlevel%
+
+echo.
+echo [video] Rekam video alur positif (bila ada test layar gagal, video diberi tanda peringatan)...
+call "%~dp0..\_rekam-video.bat" "(alokasi-kendaraan|alokasi-penumpang|target-barang)" %HASIL_UI%
 
 echo.
 echo [3/3] Selesai. Membuka laporan...

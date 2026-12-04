@@ -2,6 +2,7 @@ import { test, expect, type APIRequestContext } from '@playwright/test';
 import { MasterLain, acak } from '../UI/pages/master-lain.pages';
 import { Narasi, simpanVideo } from './pages/narasi';
 import { rekamAlur, simpanForm, menuBaris, konfirmasiHapus, lihatDiPenjadwalan } from './pages/alur';
+import { rekamBabak, namaVideo, babakHapusMassal, sorotToast, type Babak } from './pages/jelajah';
 
 /**
  * VIDEO ALUR POSITIF — KENDARAAN (ALLOW_WRITE=1, project "video")
@@ -102,4 +103,120 @@ test('[Video] VID-KD-01 Kendaraan: tambah → (dampak ke Penjadwalan) → edit �
       return [await lihatDiPenjadwalan(n, 'Kendaraan', KODE, t)];
     },
   });
+});
+
+/**
+ * VIDEO ALUR POSITIF 3 — KENDARAAN: fitur khusus kendaraan. ID: VID-KD-03
+ * Tambah cepat → Lihat Detail (surat & biaya) → Duplikasi jadi kendaraan ke-2 → Sembunyikan → ada di filter
+ * "Tersembunyi" → Tampilkan → hapus massal keduanya (batal dulu). Data "${AW}Q…" dihapus di akhir video.
+ */
+test('[Video] VID-KD-03 Kendaraan: detail → duplikasi → sembunyikan & tampilkan → hapus massal', async ({ page }) => {
+  test.setTimeout(14 * 60_000);
+  namaVideo('kendaraan-alur-3-duplikasi-sembunyikan');
+  const n = new Narasi(page, 'Kendaraan');
+  const p = new MasterLain(page, '/vehicles', 'Kendaraan');
+  const f = () => p.form;
+  const awal = `${AW}Q${acak(2)}`;
+  const K1 = `${awal}A`;
+  const K2 = `${awal}B`;
+  const plat = `QA ${Math.floor(1000 + Math.random() * 8999)} Q`;
+
+  const tambah: Babak = {
+    judul: `Tambah kendaraan ${K1}`,
+    async jalan() {
+      await p.goto();
+      await n.langkah('Klik "Tambah" → "Data Kendaraan" (3 langkah)');
+      await p.bukaTambah('Data Kendaraan');
+      await f().getByRole('textbox', { name: 'Kode Kendaraan' }).fill(K1);
+      await f().getByRole('textbox', { name: 'Plat Nomor' }).fill(plat);
+      await p.pilihOpsi(f().getByRole('combobox', { name: 'Tipe Kendaraan' }), 'REGULER');
+      await f().getByRole('textbox', { name: 'Tahun Pembuatan' }).fill('2021');
+      await f().getByRole('textbox', { name: 'Warna' }).fill('Biru');
+      await p.pilihOpsi(f().getByRole('combobox', { name: 'Transmisi' }), 'Manual');
+      await p.pilihOpsi(f().getByRole('combobox', { name: 'Layout Kursi' }), /FR/);
+      await n.sorot(f(), 1_200);
+      await f().getByRole('button', { name: 'Selanjutnya' }).click();
+      await expect(f().getByText('2/3', { exact: true })).toBeVisible();
+      await p.pilihOpsi(f().getByRole('combobox', { name: 'Unit Bisnis' }), 'Travel / Shuttle');
+      await p.pilihOpsi(f().getByRole('combobox', { name: 'Outlet' }), 'ADONARA');
+      await f().getByRole('textbox', { name: 'Kilometer Akhir' }).fill('2500');
+      await f().getByRole('button', { name: 'Selanjutnya' }).click();
+      await expect(f().getByText('3/3', { exact: true })).toBeVisible();
+      await n.langkah('Langkah 3/3 · Biaya STNK Rp 150.000');
+      await f().getByRole('textbox', { name: 'Biaya STNK Rp.' }).fill('150000');
+      await f().getByRole('textbox', { name: 'Keterangan Tambahan' }).fill('Data uji video QA');
+      await simpanForm(n, p);
+      await p.goto({ search: K1 });
+      await expect(p.barisTeks(K1)).toContainText(plat);
+      await n.sorot(p.barisTeks(K1), 1_800);
+      await n.langkah(`✅ ${K1} (${plat}) tersimpan`, 1_200);
+    },
+  };
+  const detail: Babak = {
+    judul: 'Lihat Detail: surat & biaya',
+    async jalan() {
+      await p.goto({ search: K1 });
+      const tombol = p.barisTeks(K1).getByRole('button', { name: 'Lihat Detail' });
+      await n.sorot(tombol, 1_000);
+      await tombol.click();
+      const d = page.getByRole('dialog').filter({ hasText: 'Surat Kendaraan dan Detail Biaya' });
+      await expect(d).toBeVisible();
+      await expect(d).toContainText(/Biaya STNK\s*Rp\.?\s*150\.000/);
+      await n.sorot(d, 2_500);
+      await n.langkah('✅ Dialog detail menampilkan Biaya STNK Rp 150.000', 1_500);
+      await page.keyboard.press('Escape');
+    },
+  };
+  const duplikasi: Babak = {
+    judul: `Duplikasi → ${K2}`,
+    async jalan() {
+      await p.goto({ search: K1 });
+      await menuBaris(n, p, p.barisTeks(K1), 'Duplikasi');
+      await expect(f().getByRole('heading', { name: 'Tambah Data Kendaraan' })).toBeVisible();
+      await expect(f().getByRole('textbox', { name: 'Kode Kendaraan' })).toHaveValue('');
+      await n.sorot(f(), 1_800);
+      await n.langkah(`Form sudah terisi dari ${K1} (kode kosong) → isi Kode "${K2}" & plat baru`);
+      await f().getByRole('textbox', { name: 'Kode Kendaraan' }).fill(K2);
+      await f().getByRole('textbox', { name: 'Plat Nomor' }).fill(plat + ' D');
+      for (let i = 0; i < 2; i++) { await f().getByRole('button', { name: 'Selanjutnya' }).click(); await n.jeda(600); }
+      await simpanForm(n, p);
+      await p.goto({ search: awal });
+      await expect.poll(() => p.totalData()).toBe(2);
+      await n.sorot(p.tabel, 1_800);
+      await n.langkah(`✅ Sekarang ada 2 kendaraan: ${K1} & ${K2}`, 1_500);
+    },
+  };
+  const sembunyi: Babak = {
+    judul: 'Sembunyikan → filter Tersembunyi → Tampilkan',
+    async jalan() {
+      await p.goto({ search: K2 });
+      await menuBaris(n, p, p.barisTeks(K2), 'Sembunyikan');
+      await expect(p.konfirmasi).toBeVisible();
+      await n.sorot(p.konfirmasi, 2_000);
+      await p.konfirmasi.getByRole('button', { name: /^(Sembunyikan|Ya.*)$/ }).last().click();
+      await sorotToast(n, p);
+      await p.goto({ search: K2 });
+      await n.langkah('Filter → centang "Tersembunyi"');
+      await p.filterAktivasi('Tersembunyi');
+      await expect(p.barisTeks(K2)).toHaveCount(1);
+      await n.sorot(p.barisTeks(K2), 1_800);
+      await n.langkah(`✅ ${K2} ada di daftar Tersembunyi · sekarang "Tampilkan"`);
+      await menuBaris(n, p, p.barisTeks(K2), 'Tampilkan');
+      if (await p.konfirmasi.waitFor({ state: 'visible', timeout: 3_000 }).then(() => true, () => false)) {
+        await n.sorot(p.konfirmasi, 1_500);
+        await p.konfirmasi.getByRole('button', { name: /^(Tampilkan|Ya.*)$/ }).last().click();
+      }
+      await sorotToast(n, p);
+      await p.goto({ search: K2 });
+      await p.menuBaris(K2);
+      await expect(p.menu.getByRole('menuitem', { name: 'Sembunyikan', exact: true })).toBeVisible();
+      await n.sorot(p.menu, 1_500);
+      await page.keyboard.press('Escape');
+      await n.langkah(`✅ ${K2} tampil lagi (menu kembali "Sembunyikan")`, 1_500);
+    },
+  };
+  await page.goto('/vehicles');
+  await rekamBabak(n, 'Kendaraan · Detail, Duplikasi & Sembunyikan', 'CMS ASDP (dev) · 2 kendaraan uji QA, dihapus di akhir video', [
+    tambah, detail, duplikasi, sembunyi, babakHapusMassal(n, p, awal, 2),
+  ]);
 });

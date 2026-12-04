@@ -6,7 +6,8 @@
  * langsung difoto & dilampirkan ke test dengan label, mis. "toBeVisible · getByText('Berhasil disimpan')".
  * Foto = MOMEN HASIL (toast muncul, baris tampil, pesan validasi), bukan layar akhir setelah data uji dibersihkan.
  *
- * Aturan hemat: maks 8 foto per test; foto yang sama persis dengan foto sebelumnya dilewati.
+ * STATUS: default MATI (QA_MAKS_FOTO=0). Galeri kini hanya berisi test GAGAL & TEMUAN.
+ * Aturan hemat (bila dinyalakan): maks QA_MAKS_FOTO foto per test; foto yang sama persis dengan foto sebelumnya dilewati.
  * Pemeriksaan biasa (expect(angka).toBe(…), expect.poll) tidak difoto — tidak ada layarnya.
  * Tidak pernah membuat test gagal: bila memotret gagal, diabaikan.
  * galeri-reporter.ts menyalin foto-foto ini (lampiran bernama "langkah: …") ke album hasil/bukti/run-<id>/.
@@ -15,7 +16,9 @@ import { test, expect as expectAsli, type Page, type TestInfo } from '@playwrigh
 
 export * from '@playwright/test';
 
-const MAKS_FOTO = Number(process.env.QA_MAKS_FOTO || 8);
+// (3 Des 2026, permintaan user) foto test LULUS tidak dipakai lagi → default MATI (0).
+// Nyalakan sementara bila perlu: set QA_MAKS_FOTO=8 sebelum menjalankan .bat.
+const MAKS_FOTO = Number(process.env.QA_MAKS_FOTO || 0);
 const catatan = new WeakMap<TestInfo, { jumlah: number; terakhir?: Buffer }>();
 
 function halamanDari(subjek: any): Page | null {

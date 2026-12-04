@@ -24,6 +24,11 @@ if errorlevel 1 (
 echo.
 echo [2/3] Menjalankan test NOTIFIKASI - KATEGORI...
 call npx playwright test --project=ui "UI.notifikasi" -g "NT-01 |NT-02 |NT-0[4-7] |NT-3[0-5] |NT-4[356] |NA-0[1-3] "
+set HASIL_UI=%errorlevel%
+
+echo.
+echo [video] Rekam video alur positif (bila ada test layar gagal, video diberi tanda peringatan)...
+call "%~dp0..\_rekam-video.bat" notif-kategori %HASIL_UI%
 
 echo.
 echo [3/3] Selesai. Membuka laporan...

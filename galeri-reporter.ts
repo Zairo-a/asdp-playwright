@@ -3,16 +3,16 @@
  *
  *  - Folder : hasil/bukti/run-<id>/  (id = QA_RUN_ID dari dashboard; tanpa dashboard = cap waktu)
  *             Satu .bat bisa memanggil Playwright beberapa kali (login, test, kelompok 1-3) → QA_RUN_ID sama → album sama.
- *  - Isi    : screenshot akhir tiap test UI (playwright.config: screenshot 'on') + daftar galeri.json
+ *  - Isi    : HANYA test GAGAL, FLAKY, dan LULUS-DENGAN-TEMUAN (3 Des 2026, permintaan user: foto lulus tidak perlu).
+ *             Gagal = screenshot saat gagal (playwright.config: 'only-on-failure'); temuan = bukti yang diambil test.
  *             Test API tidak punya layar → kartu berisi "cetakan" (permintaan & jawaban yang dicetak test).
- *  - Hemat  : foto test LULUS tanpa temuan diubah ke JPEG (kualitas 70) di akhir run; foto GAGAL/TEMUAN tetap PNG tajam.
+ *             Alur positif direkam sebagai VIDEO (project "video", hasil/video/) — bukan di galeri ini.
  *  - Dibaca : dashboard (halaman Galeri) secara langsung selama run berjalan, dan kualitas-reporter (kolom "screenshot").
  * Folder hasil/ tidak masuk git (screenshot bisa memuat data pribadi).
  */
 import type { FullResult, Reporter, Suite, TestCase, TestResult } from '@playwright/test/reporter';
 import fs from 'fs';
 import path from 'path';
-import { execFileSync } from 'child_process';
 
 const bersih = (s: string) =>
   s
@@ -83,6 +83,12 @@ class GaleriReporter implements Reporter {
     let status: EntriGaleri['status'] =
       result.status === 'passed' ? (result.retry > 0 ? 'flaky' : 'passed') : result.status === 'skipped' ? 'skipped' : 'failed';
 
+    // lulus bersih / dilewati → tidak masuk galeri (tidak ada foto yang perlu dilihat)
+    if ((status === 'passed' && !temuan.length && !bukti.length) || status === 'skipped') {
+      (globalThis as any).__qaGaleri[test.id] = [];
+      return;
+    }
+
     const kunci = test.id;
     const lama = this.manifest.entri.find((e) => e.kunci === kunci);
     const no = lama ? lama.no : ++this.urut;
@@ -137,30 +143,6 @@ class GaleriReporter implements Reporter {
 
   onEnd(_r: FullResult) {
     if (!this.manifest || !fs.existsSync(this.folder)) return; // --list / tidak ada test selesai → tidak membuat album kosong
-    // foto test LULUS tanpa temuan → JPEG (hemat ruang); gagal / temuan / flaky tetap PNG
-    const ubah: { e: EntriGaleri; i: number; abs: string }[] = [];
-    for (const e of this.manifest.entri) {
-      if (e.status !== 'passed' || e.temuan.length) continue;
-      e.gambar.forEach((g, i) => { if (g.startsWith(this.relFolder + '/') && g.endsWith('.png')) ubah.push({ e, i, abs: path.join(this.folder, path.basename(g)) }); });
-    }
-    if (ubah.length) {
-      const daftar = path.join(this.folder, 'ubah-jpeg.txt');
-      fs.writeFileSync(daftar, ubah.map((u) => u.abs).join('\r\n'), 'utf8');
-      const ps = `$ErrorActionPreference='Continue'; Add-Type -AssemblyName System.Drawing;
-$enc=[System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' };
-$p=New-Object System.Drawing.Imaging.EncoderParameters 1;
-$p.Param[0]=New-Object System.Drawing.Imaging.EncoderParameter([System.Drawing.Imaging.Encoder]::Quality,[long]70);
-foreach($f in [System.IO.File]::ReadAllLines('${daftar.replace(/'/g, "''")}')){ if(-not $f){continue}; try{ $img=[System.Drawing.Image]::FromFile($f); $img.Save(($f -replace '\\.png$','.jpg'),$enc,$p); $img.Dispose(); Remove-Item -LiteralPath $f }catch{} }`;
-      try {
-        execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(ps, 'utf16le').toString('base64')], { stdio: 'ignore', timeout: 5 * 60_000, windowsHide: true });
-      } catch { /* gagal mengubah → foto PNG tetap dipakai */ }
-      for (const u of ubah) {
-        const jpg = u.abs.replace(/\.png$/, '.jpg');
-        if (fs.existsSync(jpg) && !fs.existsSync(u.abs)) u.e.gambar[u.i] = u.e.gambar[u.i].replace(/\.png$/, '.jpg');
-      }
-      try { fs.unlinkSync(daftar); } catch {}
-      for (const e of this.manifest.entri) (globalThis as any).__qaGaleri[e.kunci] = [...e.gambar, ...e.bukti];
-    }
     this.manifest.selesai = true;
     this.tulis();
     const foto = this.manifest.entri.reduce((n, e) => n + e.gambar.length, 0);

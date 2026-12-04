@@ -25,6 +25,11 @@ if errorlevel 1 (
 echo.
 echo [2/3] Menjalankan test PENAMBAHAN KUOTA...
 call npx playwright test --project=ui "UI.penambahan-kuota"
+set HASIL_UI=%errorlevel%
+
+echo.
+echo [video] Rekam video alur positif (bila ada test layar gagal, video diberi tanda peringatan)...
+call "%~dp0..\_rekam-video.bat" penambahan-kuota %HASIL_UI%
 
 echo.
 echo [3/3] Selesai. Membuka laporan...

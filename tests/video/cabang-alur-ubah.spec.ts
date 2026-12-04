@@ -3,6 +3,7 @@ import { CabangPage, acak, bersihkanCabangQA } from '../UI/pages/cabang.pages';
 import { PerusahaanPage } from '../UI/pages/perusahaan.pages';
 import { Narasi, simpanVideo } from './pages/narasi';
 import { rekamAlur, simpanForm, menuBaris, konfirmasiHapus, type Tahap } from './pages/alur';
+import { rekamBabak, namaVideo, babakNonaktifAktif, babakHapusMassal, type Babak } from './pages/jelajah';
 
 /**
  * VIDEO ALUR POSITIF — CABANG (ALLOW_WRITE=1, project "video")
@@ -99,4 +100,40 @@ test('[Video] VID-CB-01 Cabang: tambah → Jumlah Cabang perusahaan +1 → ubah 
     },
     dampak,
   });
+});
+
+/**
+ * VIDEO ALUR POSITIF 3 — CABANG: dua cabang QA → nonaktifkan & aktifkan lagi → hapus massal (batal dulu). ID: VID-CB-03
+ * Data "${AW}Z…" dibuat & dihapus di video (sisa dibersihkan afterAll via API).
+ */
+test('[Video] VID-CB-03 Cabang: tambah 2 cabang → nonaktifkan → aktifkan → hapus massal', async ({ page }) => {
+  test.setTimeout(12 * 60_000);
+  namaVideo('cabang-alur-3-status-hapus-massal');
+  const n = new Narasi(page, 'Cabang');
+  const p = new CabangPage(page);
+  const awal = `${AW}Z${acak(2)}`;
+  const kode = [`${awal}A`, `${awal}B`];
+  const tambahDua: Babak = {
+    judul: 'Tambah 2 cabang QA',
+    async jalan() {
+      for (const k of kode) {
+        await p.goto();
+        await n.langkah(`Klik "Tambah" → Kode "${k}", perusahaan ${PERUSAHAAN}, pelabuhan AMPANA`);
+        await p.bukaTambah();
+        await p.isi({ kode: k, nama: `QA VIDEO CABANG ${k}`, perusahaan: PERUSAHAAN, telepon: '081234567890', email: 'qa.video.cabang@example.com', alamat: 'Jl. Uji Video', pelabuhan: ['AMPANA'] });
+        await n.sorot(p.form, 1_200);
+        await simpanForm(n, p);
+      }
+      await p.goto({ search: awal });
+      await expect.poll(() => p.totalData()).toBe(2);
+      await n.sorot(p.tabel, 1_800);
+      await n.langkah(`✅ 2 cabang QA tampil (${kode.join(', ')})`, 1_500);
+    },
+  };
+  await page.goto('/branches');
+  await rekamBabak(n, 'Cabang · Status & Hapus Massal', 'CMS ASDP (dev) · 2 cabang uji QA, dihapus di akhir video', [
+    tambahDua,
+    babakNonaktifAktif(n, p, kode[0]),
+    babakHapusMassal(n, p, awal, 2),
+  ]);
 });

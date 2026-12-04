@@ -40,8 +40,8 @@ export default defineConfig({
         storageState: 'auth.json',
         timezoneId: 'Asia/Jakarta',
         viewport: { width: 1366, height: 768 },
-        // (3 Des 2026) SETIAP test UI difoto di akhir test (lulus maupun gagal) -> galeri-reporter.ts menyalinnya ke hasil/bukti/run-<id>/
-        screenshot: 'on',
+        // (3 Des 2026) hanya test GAGAL yang difoto; galeri-reporter.ts menyalinnya (plus bukti temuan) ke hasil/bukti/run-<id>/
+        screenshot: 'only-on-failure',
       },
     },
     {

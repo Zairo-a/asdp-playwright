@@ -23,6 +23,11 @@ if errorlevel 1 (
 echo.
 echo [2/3] Menjalankan test HAPUS AKUN ^& DATA PRIBADI...
 call npx playwright test --project=ui "UI.customer-care" -g "CC-0|CC-T01|CC-T02"
+set HASIL_UI=%errorlevel%
+
+echo.
+echo [video] Rekam video alur positif (bila ada test layar gagal, video diberi tanda peringatan)...
+call "%~dp0..\_rekam-video.bat" hapus-akun %HASIL_UI%
 
 echo.
 echo [3/3] Selesai. Membuka laporan...

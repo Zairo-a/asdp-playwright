@@ -24,6 +24,11 @@ if errorlevel 1 (
 echo.
 echo [2/3] Menjalankan test KOMPONEN TARIF ^& COA...
 call npx playwright test --project=ui "UI.tarif-komponen" -g "PJ-20 |KM-|GR-20 |GR-23"
+set HASIL_UI=%errorlevel%
+
+echo.
+echo [video] Rekam video alur positif (bila ada test layar gagal, video diberi tanda peringatan)...
+call "%~dp0..\_rekam-video.bat" komponen-tarif %HASIL_UI%
 
 echo.
 echo [3/3] Selesai. Membuka laporan...

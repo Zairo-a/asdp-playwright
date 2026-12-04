@@ -126,7 +126,8 @@
     <a href="#overview" data-hal="overview">1. Overview</a>
     <a href="#automation" data-hal="automation">3. Automation</a>
     <a href="#monitoring" data-hal="monitoring">5. Monitoring <span id="navLive"></span></a>
-    <a href="#galeri" data-hal="galeri">5b. Galeri Screenshot</a>
+    <a href="#galeri" data-hal="galeri">5b. Galeri Gagal &amp; Temuan</a>
+    <a href="#video" data-hal="video">5c. Video Alur Positif</a>
     <div class="pisah"></div>
     <a href="#nanti" class="nanti" data-nanti="Test Case Management">2. Test Case <span class="fase">Fase 2</span></a>
     <a href="#nanti" class="nanti" data-nanti="Evidence & Bug">6. Evidence &amp; Bug <span class="fase">Fase 2</span></a>
@@ -193,7 +194,7 @@
         </div>
         <div class="alat">
           <input type="search" id="cariBat" class="isi" placeholder="Cari .bat… (mis. voucher, kuota, refund)">
-          <select id="filterJenis"><option value="">Semua jenis</option><option value="UI">UI (layar)</option><option value="API">API</option></select>
+          <select id="filterJenis"><option value="">Semua jenis</option><option value="UI">UI (layar)</option><option value="API">API</option><option value="VIDEO">Video</option></select>
           <select id="filterHasil"><option value="">Semua hasil</option><option value="gagal">Terakhir ada gagal</option><option value="belum">Belum pernah dijalankan</option></select>
           <button class="kecil" id="btnBukaSemua">Buka semua grup</button>
         </div>
@@ -228,11 +229,21 @@
         </div>
         <div class="alat" id="filterFoto">
           <button class="kecil utama" data-f="">Semua</button><button class="kecil" data-f="failed">Gagal</button><button class="kecil" data-f="temuan">Temuan</button>
-          <button class="kecil" data-f="flaky">Flaky</button><button class="kecil" data-f="passed">Lulus</button><button class="kecil" data-f="skipped">Dilewati</button><button class="kecil" data-f="api">API</button>
+          <button class="kecil" data-f="flaky">Flaky</button><button class="kecil" data-f="skipped">Dilewati</button><button class="kecil" data-f="api">API</button>
           <input type="search" id="cariFoto" class="isi" placeholder="Cari ID / nama test…">
         </div>
         <div id="galeri"></div>
-        <p class="redup" style="font-size:12px">Foto diambil di SETIAP pemeriksaan layar (toast muncul, baris tampil, pesan validasi…) — maks 8 per test, layar yang tidak berubah tidak difoto ulang — ditambah layar akhir test bila berbeda. Sampul kartu = momen hasil terakhir; klik untuk melihat semua langkah. Dikelompokkan per modul (file test). Test API tidak punya layar → kartunya berisi cetakan permintaan &amp; jawaban. Foto test lulus disimpan sebagai JPEG (hemat ruang); foto gagal/temuan tetap PNG. Lokasi file: <code>hasil\bukti\run-…\</code></p>
+        <p class="redup" style="font-size:12px">Galeri hanya berisi test yang perlu dilihat: <b>GAGAL</b> (layar saat gagal), <b>FLAKY</b>, dan <b>TEMUAN</b> (bukti yang diambil test). Test yang lulus tanpa masalah tidak difoto; alur positifnya bisa ditonton di halaman <a href="#video">Video Alur Positif</a>. Test API tidak punya layar → kartunya berisi cetakan permintaan &amp; jawaban. Lokasi file: <code>hasiluktiun-…</code></p>
+      </section>
+      <!-- ================= VIDEO ALUR POSITIF ================= -->
+      <section class="halaman" id="hal-video">
+        <div class="alat">
+          <input type="search" id="cariVideo" class="isi" placeholder="Cari modul / judul alur…">
+          <span class="redup" id="infoVideo"></span>
+          <button class="kecil" id="btnMuatVideo">↻ Muat ulang</button>
+        </div>
+        <div id="daftarVideo"></div>
+        <p class="redup" style="font-size:12px">Setiap modul punya beberapa alur positif yang berbeda (alur 1 = tambah → dampak → ubah → hapus; alur berikutnya = fitur khas modul itu). Rekam lewat halaman Automation → jenis <b>Video</b> (satu .bat per menu), atau <code>batLainnyajalankan-video.bat</code> untuk semua. Lokasi file: <code>hasilideo</code></p>
       </section>
     </main>
   </div>
@@ -280,7 +291,7 @@ function modal(judul, isiHtml, tombol) {
 }
 
 /* ---------------- navigasi ---------------- */
-const JUDUL = { overview: 'Overview', automation: 'Automation Management', monitoring: 'Test Execution & Monitoring', galeri: 'Galeri Screenshot' };
+const JUDUL = { overview: 'Overview', automation: 'Automation Management', monitoring: 'Test Execution & Monitoring', galeri: 'Galeri Gagal & Temuan', video: 'Video Alur Positif' };
 function pindah() {
   let [h, sub] = location.hash.slice(1).split('/');
   h = h || 'overview';
@@ -292,6 +303,7 @@ function pindah() {
   if (h === 'automation') muatBat();
   if (h === 'monitoring') { muatRiwayat(); renderAktif(); }
   if (h === 'galeri') muatDaftarAlbum(sub ? decodeURIComponent(sub) : null);
+  if (h === 'video') { $('#cariVideo').value = sub ? decodeURIComponent(sub) : ''; muatVideo(); }
 }
 window.addEventListener('hashchange', pindah);
 document.querySelectorAll('nav a[data-nanti]').forEach(a => a.onclick = (e) => { e.preventDefault(); modal(a.dataset.nanti, '<p>Halaman ini dikerjakan pada fase berikutnya, sesuai rencana yang sudah disetujui.</p>', [{ label: 'OK', kelas: 'utama' }]); });
@@ -351,16 +363,22 @@ async function jalankan(ids, opsi = {}) {
   const pilihan = ids.map(id => BAT.find(b => b.id === id)).filter(Boolean);
   let permanen = false;
   const adaPermanen = pilihan.filter(b => b.permanen);
+  // .bat modul (jenis UI) merekam video alur positif di akhir run (bat/_rekam-video.bat) → bisa dimatikan di sini
+  const bisaVideo = pilihan.some(b => b.jenis === 'UI');
+  const cekVideo = bisaVideo ? '<label style="display:flex;gap:8px;align-items:flex-start;margin-top:10px"><input type="checkbox" id="cekVideo" checked> <span>🎬 Rekam <b>video alur positif</b> setelah test layar lulus semua<br><span class="redup" style="font-size:12px">± 5–10 menit tambahan per modul. Hilangkan centang untuk "Run tanpa video".</span></span></label>' : '';
+  let tanpaVideo = false;
   if (adaPermanen.length) {
-    const v = await modal('Test ini bisa membuat data PERMANEN', `<p>${adaPermanen.map(b => '<b>' + esc(b.nama) + '</b>').join(', ')} punya test yang membuat data yang <b>tidak bisa dihapus</b> (mis. kampanye notifikasi terkirim).</p><p class="redup">Pilihan aman: test permanen dilewati, test lain tetap jalan.</p>`,
+    const v = await modal('Test ini bisa membuat data PERMANEN', `<p>${adaPermanen.map(b => '<b>' + esc(b.nama) + '</b>').join(', ')} punya test yang membuat data yang <b>tidak bisa dihapus</b> (mis. kampanye notifikasi terkirim).</p><p class="redup">Pilihan aman: test permanen dilewati, test lain tetap jalan.</p>${cekVideo}`,
       [{ label: 'Batal', nilai: null }, { label: 'Ikutkan data permanen', nilai: 'ya', kelas: 'bahaya' }, { label: 'Jalankan tanpa data permanen', nilai: 'tidak', kelas: 'utama' }]);
     if (!v) return; permanen = v === 'ya';
+    tanpaVideo = bisaVideo && !$('#cekVideo').checked;
   } else if (!opsi.tanpaKonfirmasi) {
     const nama = pilihan.length === 1 ? '<b>' + esc(pilihan[0].nama) + '</b> (' + esc(pilihan[0].menu) + ')' : `<b>${pilihan.length} .bat</b> berurutan:<br>` + pilihan.map((b, i) => `${i + 1}. ${esc(b.menu)} › ${esc(b.nama)} ${b.jenis === 'API' ? '(API)' : ''}`).join('<br>');
-    const v = await modal('Jalankan automation?', `<p>${nama}</p><p class="redup">Test berjalan di dev server. Data uji dibuat lalu dihapus lagi oleh test-nya.</p>`, [{ label: 'Batal', nilai: false }, { label: '▶ Jalankan', nilai: true, kelas: 'utama' }]);
+    const v = await modal('Jalankan automation?', `<p>${nama}</p><p class="redup">Test berjalan di dev server. Data uji dibuat lalu dihapus lagi oleh test-nya.</p>${cekVideo}`, [{ label: 'Batal', nilai: false }, { label: '▶ Jalankan', nilai: true, kelas: 'utama' }]);
     if (!v) return;
+    tanpaVideo = bisaVideo && !$('#cekVideo').checked;
   }
-  try { await api('/api/run', { ids, permanen }); toast('Dimulai. Membuka Monitoring…'); location.hash = '#monitoring'; }
+  try { await api('/api/run', { ids, permanen, tanpaVideo }); toast('Dimulai. Membuka Monitoring…'); location.hash = '#monitoring'; }
   catch (e) { toast(e.message); }
 }
 async function stop() {
@@ -480,7 +498,7 @@ function barisBat(b) {
   return `<div class="bat" data-id="${esc(b.id)}">
     <input type="checkbox" data-cek="${esc(b.id)}" ${dipilih >= 0 ? 'checked' : ''} title="Pilih untuk suite">
     <div class="nama">${esc(b.nama)}${b.permanen ? ' <span class="lencana c-fail" title="Ada test yang membuat data permanen">permanen</span>' : ''}<small>${esc(b.id.split('/').pop())}${dipilih >= 0 ? ` · urutan #${dipilih + 1}` : ''}</small></div>
-    <div class="jenis"><span class="lencana ${b.jenis === 'API' ? 'c-pending' : 'c-flaky'}">${b.jenis}</span></div>
+    <div class="jenis"><span class="lencana ${b.jenis === 'API' ? 'c-pending' : b.jenis === 'VIDEO' ? 'c-temuan' : 'c-flaky'}">${b.jenis}</span></div>
     <div class="terakhir">${terakhir}</div>
     <div style="display:flex;gap:6px"><button class="kecil" data-info>ⓘ</button>${t ? (t.laporan || []).slice(-1).map(f => `<a class="kecil tombol" style="padding:3px 8px;font-size:12px" href="/hasil/${encodeURIComponent(f)}" target="_blank" title="Buka laporan run terakhir">📄</a>`).join('')
       + (t.galeri ? `<a class="kecil tombol" style="padding:3px 8px;font-size:12px" href="#galeri/${t.galeri}" title="Galeri screenshot run terakhir">📷</a>` : '')
@@ -553,6 +571,7 @@ $('#btnSimpanSuite').onclick = async () => {
 };
 
 /* tombol untuk membuka lagi hasil sebuah run (tab laporan yang terlanjur ditutup bisa dibuka dari sini) */
+const modulVideo = (file) => String(file).split('/').pop().replace(/-alur.*$/, '').replace(/-/g, ' ');
 function tombolHasil(c, kecil) {
   const k = kecil ? 'kecil ' : '';
   // laporan bernama modul (laporan-kru-….html) diutamakan; salinan otomatis bercap waktu hanya dipakai bila tidak ada
@@ -560,7 +579,8 @@ function tombolHasil(c, kecil) {
   const khusus = semua.filter(f => !/^laporan-\d{4}-\d\d-\d\d_/.test(f));
   const laporan = khusus.length ? khusus : semua.slice(-1);
   return laporan.map((f, i) => `<a href="/hasil/${encodeURIComponent(f)}" target="_blank"><button class="${k}utama">📄 Buka laporan${laporan.length > 1 ? ' ' + (i + 1) : ''}</button></a>`).join('')
-    + (c.galeri ? `<a href="#galeri/${c.galeri}"><button class="${k}">📷 Galeri screenshot</button></a>` : `<button class="${k}" disabled title="Run ini belum punya album screenshot">📷 Galeri (tidak ada)</button>`)
+    + (c.galeri ? `<a href="#galeri/${c.galeri}"><button class="${k}">📷 Galeri bug & temuan</button></a>` : `<button class="${k}" disabled title="Tidak ada test gagal / temuan di run ini">📷 Galeri (bersih)</button>`)
+    + ((c.video || []).length ? `<a href="#video/${encodeURIComponent(modulVideo(c.video[0]))}"><button class="${k}">🎬 Video (${c.video.length})</button></a>` : `<button class="${k}" disabled title="${c.tanpaVideo ? 'Run tanpa video' : 'Tidak ada video direkam (test layar gagal, atau modul belum punya video)'}">🎬 Video ${c.tanpaVideo ? '(dimatikan)' : '(tidak ada)'}</button>`)
     + `<a href="/api/log/${c.runId}" target="_blank"><button class="${k}">🧾 Log</button></a>`
     + (laporan.length ? '' : `<a href="/hasil/laporan-terbaru.html" target="_blank"><button class="${k}" title="Laporan khusus run ini tidak ditemukan; buka laporan terbaru">📄 Laporan terbaru</button></a>`);
 }
@@ -744,7 +764,38 @@ $('#btnBersihGaleri').onclick = async () => {
 };
 
 /* ---------------- mulai ---------------- */
-const VERSI_HALAMAN = 3;
+/* ---------------- video alur positif ---------------- */
+let VIDEO = [];
+const videoTutup = new Set();
+async function muatVideo() {
+  VIDEO = (await api('/api/video')) || [];
+  renderVideo();
+}
+function renderVideo() {
+  const q = $('#cariVideo').value.toLowerCase().trim();
+  const cocok = VIDEO.filter(v => !q || (v.modul + ' ' + v.judul).toLowerCase().includes(q));
+  const modul = [...new Set(VIDEO.map(v => v.modul))];
+  $('#infoVideo').textContent = VIDEO.length ? `${VIDEO.length} video · ${modul.length} modul · ${VIDEO.filter(v => !v.lulus).length} gagal` : '';
+  if (!VIDEO.length) { $('#daftarVideo').innerHTML = '<div class="kosong">Belum ada video. Jalankan .bat jenis Video di halaman Automation.</div>'; return; }
+  if (!cocok.length) { $('#daftarVideo').innerHTML = '<div class="kosong">Tidak ada video yang cocok</div>'; return; }
+  const grup = new Map(); for (const v of cocok) { if (!grup.has(v.modul)) grup.set(v.modul, []); grup.get(v.modul).push(v); }
+  $('#daftarVideo').innerHTML = [...grup].map(([m, isi]) => `<details class="grup" data-m="${esc(m)}" ${videoTutup.has(m) ? '' : 'open'}>
+    <summary><span class="isi" style="text-transform:capitalize">${esc(m)}</span><span class="jml">${isi.length} alur · ${isi.filter(v => v.lulus).length} ✓${isi.some(v => !v.lulus) ? ' · <span class="c-fail">' + isi.filter(v => !v.lulus).length + ' ✗</span>' : ''}</span></summary>
+    <div class="galeri" style="padding:12px;grid-template-columns:repeat(auto-fill,minmax(340px,1fr))">${isi.map(v => `<div class="foto st-${v.lulus ? 'passed' : 'failed'}" style="cursor:default">
+      <video controls preload="metadata" src="${urlHasil(v.file)}" style="width:100%;aspect-ratio:1366/768;background:#000"></video>
+      <div class="bawah"><span class="lencana ${v.lulus ? 'c-pass' : 'c-fail'}">${v.lulus ? 'Alur ' + v.urut : 'GAGAL · alur ' + v.urut}</span>${v.lihatSaja ? ' <span class="lencana c-temuan" title="' + esc(v.lihatSaja) + '">👁 Hanya melihat</span>' : ''}${v.uiGagal ? ' <span class="lencana c-fail" title="Test layar modul ini ada yang gagal saat video direkam' + (v.uiGagal.daftar?.length ? ': ' + esc(v.uiGagal.daftar.join(', ')) : '') + '">⚠️ ' + (v.uiGagal.jumlah ? v.uiGagal.jumlah + ' test gagal' : 'ada test gagal') + '</span>' : ''}
+        <span class="redup" style="float:right">${v.durasiMs ? durasi(v.durasiMs) + ' · ' : ''}${tgl(v.waktu)}</span>
+        <div class="jdl" title="${esc(v.judul)}">${esc(v.judul)}</div>
+        ${v.lihatSaja ? '<div class="redup" style="font-size:11px;margin-top:4px">👁 ' + esc(v.lihatSaja) + '</div>' : ''}
+        ${v.uiGagal ? '<div class="c-fail" style="font-size:11px;margin-top:4px">⚠️ Direkam saat modul punya test layar GAGAL' + (v.uiGagal.daftar?.length ? ' (' + esc(v.uiGagal.daftar.join(', ')) + ')' : '') + ' — bug-nya lihat di Galeri Gagal & Temuan</div>' : ''}
+        ${v.pesan ? '<pre class="redup" style="font-size:11px;white-space:pre-wrap;margin:6px 0 0">' + esc(v.pesan) + '</pre>' : ''}
+        <a class="redup" style="font-size:11px" href="${urlHasil(v.file)}" target="_blank">buka file ↗</a></div></div>`).join('')}</div></details>`).join('');
+}
+$('#cariVideo').addEventListener('input', renderVideo);
+$('#btnMuatVideo').addEventListener('click', muatVideo);
+$('#daftarVideo').addEventListener('toggle', (e) => { const d = e.target.closest('details.grup'); if (d) d.open ? videoTutup.delete(d.dataset.m) : videoTutup.add(d.dataset.m); }, true);
+
+const VERSI_HALAMAN = 5;
 async function cekVersi() {
   let lama = false;
   try { const r = await fetch('/api/versi'); if (!r.ok) lama = true; else { const v = await r.json(); lama = v.perluBukaUlang || v.versi < VERSI_HALAMAN; } } catch { return; }

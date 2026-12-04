@@ -2,6 +2,7 @@ import { test, expect, type APIRequestContext } from '@playwright/test';
 import { JenisKapalPage, acak } from '../UI/pages/master-lain.pages';
 import { Narasi, simpanVideo } from './pages/narasi';
 import { rekamAlur, simpanForm, menuBaris, konfirmasiHapus, cekDiFormKapal } from './pages/alur';
+import { rekamBabak, namaVideo, babakNonaktifAktif, babakHapusMassal, type Babak } from './pages/jelajah';
 
 /**
  * VIDEO ALUR POSITIF — JENIS KAPAL (ALLOW_WRITE=1, project "video")
@@ -78,4 +79,46 @@ test('[Video] VID-JK-01 Jenis Kapal: tambah → muncul di form Kapal → ubah �
       return [await cekDiFormKapal(n, 'Jenis kapal', nama, t !== 'hapus', t)];
     },
   });
+});
+
+/**
+ * VIDEO ALUR POSITIF 3 — JENIS KAPAL: Nonaktif = tidak ditawarkan di form Kapal. ID: VID-JK-03
+ * Tambah 2 jenis QA → Nonaktifkan satu → HILANG dari pilihan "Jenis kapal" form Kapal → Aktifkan → MUNCUL lagi
+ * → hapus massal keduanya (batal dulu). Form Kapal hanya dibuka, tidak disimpan.
+ */
+test('[Video] VID-JK-03 Jenis Kapal: nonaktif → hilang dari form Kapal → aktif → muncul → hapus massal', async ({ page }) => {
+  test.setTimeout(12 * 60_000);
+  namaVideo('jenis-kapal-alur-3-status-form-kapal');
+  const n = new Narasi(page, 'Jenis Kapal');
+  const p = new JenisKapalPage(page);
+  const awal = `${AW}Z${acak(2)}`;
+  const kode = [`${awal}A`, `${awal}B`];
+  const nama = (k: string) => `QA Video Jenis ${k.slice(-4)}`;
+  const tambahDua: Babak = {
+    judul: 'Tambah 2 jenis kapal QA',
+    async jalan() {
+      for (const k of kode) {
+        await p.goto();
+        await n.langkah(`Klik "Tambah" → Kode "${k}", Nama "${nama(k)}"`);
+        await p.bukaTambah();
+        await p.isi({ kode: k, nama: nama(k), deskripsi: 'Data uji video QA' });
+        await n.sorot(p.form, 1_200);
+        await simpanForm(n, p);
+      }
+      await p.goto({ search: awal });
+      await expect.poll(() => p.totalData()).toBe(2);
+      await n.sorot(p.tabel, 1_800);
+      await n.langkah('✅ 2 jenis kapal QA tampil (Aktif, belum dipakai kapal)', 1_500);
+    },
+  };
+  const diFormKapal = (harap: boolean) => async () => {
+    await cekDiFormKapal(n, 'Jenis kapal', nama(kode[0]), harap, 'ubah');
+    return `form Kapal: ${harap ? 'muncul' : 'tidak ditawarkan'} ✅`;
+  };
+  await page.goto('/vessel-types');
+  await rekamBabak(n, 'Jenis Kapal · Status & Dampak ke Kapal', 'CMS ASDP (dev) · 2 jenis kapal uji QA, dihapus di akhir video', [
+    tambahDua,
+    babakNonaktifAktif(n, p, kode[0], diFormKapal(false), diFormKapal(true)),
+    babakHapusMassal(n, p, awal, 2),
+  ]);
 });

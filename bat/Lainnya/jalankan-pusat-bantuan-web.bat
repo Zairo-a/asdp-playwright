@@ -23,6 +23,11 @@ if errorlevel 1 (
 echo.
 echo [2/3] Menjalankan test PUSAT BANTUAN ^& KONTAK (web Ferizy)...
 call npx playwright test --project=ui "UI.customer-care" -g "CC-2|CC-T05|CC-T06"
+set HASIL_UI=%errorlevel%
+
+echo.
+echo [video] Rekam video alur positif (bila ada test layar gagal, video diberi tanda peringatan)...
+call "%~dp0..\_rekam-video.bat" pusat-bantuan %HASIL_UI%
 
 echo.
 echo [3/3] Selesai. Membuka laporan...

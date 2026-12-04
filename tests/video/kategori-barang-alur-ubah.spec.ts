@@ -2,6 +2,7 @@ import { test, expect, type BrowserContextOptions } from '@playwright/test';
 import { BarangPage, acak, bersihkanBarangQA } from '../UI/pages/barang.pages';
 import { Narasi, simpanVideo } from './pages/narasi';
 import { rekamAlur, simpanForm, menuBaris, konfirmasiHapus, cekDiUbahKapal } from './pages/alur';
+import { rekamBabak, namaVideo, babakNonaktifAktif, type Babak } from './pages/jelajah';
 
 /**
  * VIDEO ALUR POSITIF — KATEGORI BARANG & HEWAN (ALLOW_WRITE=1, project "video")
@@ -77,4 +78,60 @@ test('[Video] VID-KB-01 Kategori Barang & Hewan: tambah → muncul di form Kapal
       return [await cekDiUbahKapal(n, '5/5', 'Barang & Hewan', nama, t !== 'hapus', t)];
     },
   });
+});
+
+/**
+ * VIDEO ALUR POSITIF 3 — KATEGORI HEWAN: tambah kategori Hewan (satuan Ekor) → kode otomatis → nonaktifkan
+ * → [dampak belum pasti] pilihan "Barang & Hewan" di form Kapal → aktifkan → hapus. ID: VID-KB-03
+ * Dampak dicatat ✅ / ⚠️ apa adanya (tidak menggagalkan video).
+ */
+test('[Video] VID-KB-03 Kategori Hewan: tambah → nonaktif (cek form Kapal) → aktif → hapus', async ({ page }) => {
+  test.setTimeout(12 * 60_000);
+  namaVideo('kategori-barang-alur-3-hewan-status');
+  const n = new Narasi(page, 'Kategori Barang & Hewan');
+  const p = new BarangPage(page);
+  const namaHewan = `${AW} HEWAN ${acak(3)}`;
+  let kode = '';
+  const tambahHewan: Babak = {
+    judul: 'Tambah kategori Hewan (satuan Ekor)',
+    async jalan() {
+      await p.goto();
+      await n.langkah(`Klik "Tambah" → Nama "${namaHewan}", Tipe Hewan, Satuan Ekor`);
+      await p.bukaTambah();
+      await p.isi({ nama: namaHewan, tipe: 'Hewan', satuan: 'Ekor' });
+      await n.sorot(p.form, 1_500);
+      await simpanForm(n, p);
+      const r = await p.barisNama(namaHewan);
+      expect(r?.Tipe).toBe('Hewan');
+      kode = r?.Kode ?? '';
+      expect(kode, 'kode otomatis terisi').not.toBe('');
+      await n.sorot(p.rows.filter({ hasText: namaHewan }), 2_000);
+      await n.langkah(`✅ Tersimpan dengan kode otomatis "${kode}", tipe Hewan, satuan Ekor`, 1_800);
+      return kode;
+    },
+  };
+  const cekKapal = (harap: boolean) => async () => {
+    try {
+      await cekDiUbahKapal(n, '5/5', 'Barang & Hewan', namaHewan, harap, 'ubah');
+      return `form Kapal: ${harap ? 'ditawarkan' : 'tidak ditawarkan'} ✅`;
+    } catch {
+      await n.langkah(`⚠️ Form Kapal: "${namaHewan}" ${harap ? 'TIDAK ditawarkan' : 'MASIH ditawarkan'} saat ${harap ? 'aktif' : 'nonaktif'} (perlu konfirmasi)`, 2_200);
+      return 'form Kapal ⚠️ perlu dicek';
+    }
+  };
+  const hapus: Babak = {
+    judul: 'Hapus kategori Hewan',
+    async jalan() {
+      await p.goto({ search: namaHewan });
+      await menuBaris(n, p, p.rows.filter({ hasText: namaHewan }), 'Hapus Data');
+      await konfirmasiHapus(n, p);
+      expect(await p.barisNama(namaHewan)).toBeNull();
+      await n.sorot(p.ringkasan, 1_200);
+      await n.langkah(`✅ "${namaHewan}" tidak ada lagi`, 1_500);
+    },
+  };
+  await page.goto('/cargo-categories');
+  await rekamBabak(n, 'Kategori Hewan · Status', 'CMS ASDP (dev) · data uji QA, dihapus di akhir video', [
+    tambahHewan, babakNonaktifAktif(n, p, () => kode, cekKapal(false), cekKapal(true)), hapus,
+  ]);
 });
