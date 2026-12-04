@@ -1,7 +1,7 @@
 import { test, expect } from './pages/uji'; // expect memotret setiap pemeriksaan layar (galeri)
 import { TarifDasarPage, RiwayatTarifPage, versiTerbaru, bukaRiwayatSampaiAda, cariVersiUji } from './pages/tarif.pages';
 import { cekTemuan } from './pages/kapasitas.pages';
-import { bukaWeb, jadwalWeb, tglDepan, tungguSinkron } from './pages/ferizy.pages';
+import { bukaWeb, dataJadwalWeb, tglDepan, tungguSinkron } from './pages/ferizy.pages';
 
 /**
  * TARIF DASAR — MENGUBAH DATA (butuh ALLOW_WRITE=1) — DISETUJUI USER 24 Nov 2026
@@ -86,25 +86,44 @@ test.describe('Tarif Dasar — ubah 1 sel LMB-PGA lalu rollback', () => {
     expect(det).toMatch(/Ditambah/);
   });
 
-  test('[Dampak] TR-42 tarif baru tampil di web (kartu Water Taxi) — FRC-02-04', async ({ page, browser }) => {
+  /*
+   * 4 Des 2026 — TR-42 dirancang ulang (TR-T06 ditutup: salah rancang test, bukan bug web).
+   * Kartu web menampilkan tarif DEWASA; tarif Lansia hanya ada di data jadwal web (`tarif_kategori` kode LNS),
+   * dan yang dipakai = kelas yang DIJUAL jadwal itu. Jadi: cari jadwal Water Taxi yang menjual kelas sel uji,
+   * lalu cek tarif Lansia-nya di data web = Rp 12.345. Bila tidak ada jadwal yang menjual kelas itu → dilewati
+   * (perubahan sel memang tidak bisa terlihat di web). Aturan harga kartu dicek di TR-23 (tarif-dasar.spec.ts).
+   */
+  test('[Dampak] TR-42 tarif Lansia baru masuk ke data web jadwal Water Taxi yang menjual kelas itu — FRC-02-04', async ({ page, browser }) => {
     test.skip(!versiBaru, 'TR-40 gagal');
     test.setTimeout(300_000); // menunggu sinkron CMS → web
+    const [, kelasSel, kapalSel] = SEL.split(' · ');
+    // jadwal CMS rute ini yang jenis kapalnya sama & menjual kelas sel uji
+    await page.goto('/');
+    const ambil = async (u: string) => ((await (await page.request.get(`/api/proxy/cms/${u}`, { headers: { Accept: 'application/json' } })).json().catch(() => null)) as any)?.result;
+    const baris = (((await ambil(`route/schedule?page=1&limit=100&route_ids[]=${RUTE_ID}`))?.content?.[0]?.rows ?? []) as any[]).filter((x) => x.vessel_type === kapalSel);
+    const jamJual: string[] = [];
+    for (const x of baris) {
+      const d = await ambil(`route/schedule/${x.id}`);
+      if (((d?.class_quotas ?? []) as any[]).some((c) => String(c.service_name).toUpperCase() === kelasSel.toUpperCase())) jamJual.push(x.departure_time);
+    }
+    test.skip(jamJual.length === 0, `Tidak ada jadwal ${kapalSel} ${RUTE} yang menjual kelas ${kelasSel} → perubahan sel "${SEL}" memang tidak tampil di web (lihat TR-23)`);
     const tgl = process.env.KP_TGL_WEB ?? tglDepan(11);
     const { ctx, web } = await bukaWeb(browser);
     try {
-      let harga: number[] = [];
+      let lansia: string[] = [];
       await tungguSinkron(async () => {
-        harga = (await jadwalWeb(web, '49', '67', tgl)).filter((k) => k.jenis === 'Water Taxi').map((k) => k.harga);
-        return harga.includes(12345);
+        const { produk } = await dataJadwalWeb(web, '49', '67', tgl);
+        lansia = produk.filter((p) => jamJual.includes(p.jam_berangkat)).map((p) => `${p.jam_berangkat}: ${p.tarif_kategori.find((c) => c.kode === 'LNS')?.tarif_normal ?? '(tidak ada)'}`);
+        return lansia.length > 0 && lansia.every((x) => x.endsWith(': 12345'));
       });
-      test.skip(harga.length === 0, `Tidak ada jadwal Water Taxi di web untuk ${tgl}`);
+      test.skip(lansia.length === 0, `Jadwal ${jamJual.join(', ')} tidak tampil di web untuk ${tgl}`);
       await cekTemuan(web, {
         id: 'TR-T06',
-        judul: 'Tarif baru yang lebih murah tidak terlihat di harga web [perlu konfirmasi: web mungkin hanya menampilkan tarif kategori/kelas tertentu]',
-        langkah: [`CMS → ${RUTE} → Tarif Dasar → isi "${SEL}" = Rp 12.345 → Simpan`, `Web Ferizy → Lembar → Padang Bai tanggal ${tgl} → kartu Water Taxi (tunggu ±1 menit)`],
-        ekspektasi: 'Harga "mulai dari" Water Taxi ikut menjadi Rp 12.345 (tarif ONLINE termurah)',
-        aktual: `Harga Water Taxi di web: ${[...new Set(harga)].map((h) => `Rp ${h.toLocaleString('id-ID')}`).join(', ')}`,
-        cek: async () => expect(harga).toContain(12345),
+        judul: 'Tarif Lansia baru tidak masuk ke data web jadwal yang menjual kelas itu',
+        langkah: [`CMS → ${RUTE} → Tarif Dasar → isi "${SEL}" = Rp 12.345 → Simpan`, `Web Ferizy → Lembar → Padang Bai tanggal ${tgl} → data jadwal ${jamJual.join(', ')} (tunggu ±1 menit)`],
+        ekspektasi: 'Tarif Lansia (LNS) jadwal itu di web = Rp 12.345',
+        aktual: `Tarif Lansia di web: ${lansia.join('; ')}`,
+        cek: async () => expect(lansia.every((x) => x.endsWith(': 12345'))).toBe(true),
       });
     } finally {
       await ctx.close();

@@ -19,7 +19,8 @@ export async function bukaWeb(browser: Browser) {
   return { ctx, web: await ctx.newPage() };
 }
 
-export type Kartu = { teks: string; tersedia: number; jam: string; zona: string; kapal: string; jenis: string; harga: number };
+/** harga = angka Rp PERTAMA di kartu (harga normal; pada kartu promo = harga coret). hargaAkhir = angka tepat sebelum "/ orang" (setelah promo). */
+export type Kartu = { teks: string; tersedia: number; jam: string; zona: string; kapal: string; jenis: string; harga: number; hargaAkhir: number };
 
 /** Pecah teks kartu jadwal: "(208) RoPax Reguler 04.00 WITA … Estimasi 4 jam 30 menit KMP Surya 777 Estimasi tiba …". */
 export function bacaKartu(teks: string): Kartu {
@@ -35,6 +36,8 @@ export function bacaKartu(teks: string): Kartu {
     // "(208) RoPax Reguler 04.00 WITA …" → jenis kapal = teks antara "(N)" dan jam
     jenis: t.match(/^\(\d+\)\s*(.+?)\s+\d{2}\.\d{2} (?:WIB|WITA|WIT)/)?.[1]?.trim() ?? '',
     harga: Number((t.match(/Rp\s*([\d.]+)/)?.[1] ?? 'NaN').replace(/\./g, '')),
+    // kartu promo: "Rp 17.000 Rp 12.000 / orang" → 12000 (4 Des 2026)
+    hargaAkhir: Number((t.match(/Rp\s*([\d.]+)\s*\/\s*orang/)?.[1] ?? t.match(/Rp\s*([\d.]+)/)?.[1] ?? 'NaN').replace(/\./g, '')),
   };
 }
 
@@ -70,6 +73,30 @@ export async function ruteDikenalWeb(page: Page, asal: string, tujuan: string, t
 /** Kartu jadwal yang sudah dipecah (lihat bacaKartu). */
 export async function jadwalWeb(page: Page, asal: string, tujuan: string, tgl: string) {
   return (await kartuFerizy(page, asal, tujuan, tgl)).map(bacaKartu);
+}
+
+/** Satu jadwal dari data web (`api/asmat/keberangkatan`) — dipakai untuk membandingkan harga per kategori penumpang. */
+export type ProdukWeb = {
+  kode_produk: string; // "LMB-PGA-15:00" (kode jadwal CMS tanpa titik dua = "LMB-PGA-1500")
+  jam_berangkat: string; // "15:00"
+  nama_layanan: string; // jenis kapal, mis. "Water Taxi"
+  tarif: number; // harga yang ditampilkan kartu (setelah promo)
+  tarif_kategori: { kode: string; tarif: number; tarif_normal: number }[]; // DWS = Dewasa, LNS = Lansia, …
+  kategori_tanpa_tarif: string[];
+};
+
+/**
+ * Buka daftar jadwal web DAN tangkap data jadwal yang dipakai halaman (`api/asmat/keberangkatan`).
+ * Data ini memuat tarif per kategori penumpang (`tarif_kategori`) yang tidak tampil di kartu.
+ * Catatan 4 Des 2026: web TIDAK mengirim jumlah/jenis penumpang saat mencari jadwal → harga kartu sama
+ * apa pun pilihan penumpangnya; booking sampai ringkasan harga butuh login (tidak diotomasi).
+ */
+export async function dataJadwalWeb(page: Page, asal: string, tujuan: string, tgl: string) {
+  const resp = page.waitForResponse((r) => /\/api\/asmat\/keberangkatan/.test(r.url()) && r.status() === 200, { timeout: 30_000 });
+  const kartu = (await kartuFerizy(page, asal, tujuan, tgl)).map(bacaKartu);
+  const j: any = await (await resp).json().catch(() => null);
+  const produk = (j?.tiketux?.result?.produk ?? []) as ProdukWeb[];
+  return { kartu, produk };
 }
 
 /** Opsi "Berangkat dari" di beranda web: [{ nama, kota }] (mis. { nama: 'LEMBAR', kota: 'Kab. Lombok Barat' }). */

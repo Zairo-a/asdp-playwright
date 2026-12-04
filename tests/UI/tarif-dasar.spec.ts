@@ -6,7 +6,8 @@ import { TarifDasarPage, RiwayatTarifPage } from './pages/tarif.pages';
 import { KategoriPage, KelasPage } from './pages/penumpang.pages';
 import { GolonganPage } from './pages/golongan.pages';
 import { cekTemuan } from './pages/kapasitas.pages';
-import { bukaWeb, jadwalWeb, tglDepan } from './pages/ferizy.pages';
+import { bukaWeb, jadwalWeb, dataJadwalWeb, tglDepan } from './pages/ferizy.pages';
+import { fetchUlang } from './pages/jaringan';
 
 /**
  * TARIF — TARIF DASAR (tab di detail rute) & RIWAYAT PERUBAHAN TARIF — READ-ONLY
@@ -318,6 +319,81 @@ test.describe('Tarif Dasar — dampak (konsistensi dengan master)', () => {
         ekspektasi: 'Harga "Rp … / orang" sama dengan tarif ONLINE di matriks untuk jenis kapal kartu itu',
         aktual: beda.join('; '),
         cek: async () => expect(beda).toEqual([]),
+      });
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  /*
+   * 4 Des 2026 — menjawab TR-T06 (dibuat atas permintaan user). Hasil penelusuran:
+   *  - kartu web menampilkan tarif DEWASA (kode DWS), bukan tarif termurah semua kategori;
+   *  - tarif kategori lain (Lansia = LNS, …) tetap dikirim ke web di data jadwal (`tarif_kategori`);
+   *  - tarif yang dipakai = kelas yang DIJUAL jadwal itu (kuota kelas di Jadwal & Rute), kanal ONLINE.
+   *    Sel uji TR-40 (Lansia · EKONOMI · Water Taxi) tidak dijual jadwal Water Taxi mana pun (15.00 = REGULER)
+   *    → itulah sebab TR-T06 muncul (salah rancang test, bukan bug web).
+   * Test ini HANYA MEMBACA (CMS lewat API proxy + web sebagai pengunjung).
+   */
+  test('[Dampak] TR-23 tiap jadwal web: harga kartu = tarif Dewasa; tarif per kategori = matriks CMS (kelas yang dijual, ONLINE)', async ({ page, browser }) => {
+    test.setTimeout(180_000);
+    await page.goto('/');
+    const ambil = async (u: string) => {
+      const r = await fetchUlang(page.request, `/api/proxy/cms/${u}`, { headers: { Accept: 'application/json' } });
+      return ((await r.json().catch(() => null)) as any)?.result;
+    };
+    const tabel = (res: any) => ((res?.content ?? []).find((c: any) => c.type === 'table') ?? res?.content?.[0])?.rows ?? [];
+    // matriks tarif Pejalan Kaki rute ini (49 → 67)
+    const tarif = ((await ambil(`tariff/rates?route_id=${RUTE_ID}&subject_type=pedestrian&pickup_outlet_ids[]=49&dropoff_outlet_ids[]=67`)) ?? []) as any[];
+    expect(tarif.length, 'matriks tarif CMS terbaca').toBeGreaterThan(0);
+    const jenisKapal = new Map<string, number>(tabel(await ambil('vessel-types?page=1&limit=100')).map((x: any) => [String(x.name).trim().toLowerCase(), Number(x.id)]));
+    const jadwalCms = new Map<string, number>(tabel(await ambil(`route/schedule?page=1&limit=100&route_ids[]=${RUTE_ID}`)).map((x: any) => [x.code, Number(x.id)]));
+
+    const tgl = process.env.KP_TGL_WEB ?? tglDepan(11);
+    const { ctx, web } = await bukaWeb(browser);
+    try {
+      const { kartu, produk } = await dataJadwalWeb(web, '49', '67', tgl);
+      test.skip(kartu.length === 0 || produk.length === 0, `Tidak ada jadwal di web untuk ${tgl}`);
+      const bukanDewasa: string[] = [];
+      const bedaKategori: string[] = [];
+      const ringkas: string[] = [];
+      const rp = (n: number) => `Rp ${n.toLocaleString('id-ID')}`;
+      for (const k of kartu) {
+        const p = produk.find((x) => x.jam_berangkat === k.jam);
+        if (!p) continue;
+        const nama = `${k.jam} ${p.nama_layanan}`;
+        // (1) harga kartu = tarif Dewasa (setelah promo)
+        const dws = p.tarif_kategori.find((c) => c.kode === 'DWS');
+        if (!dws || dws.tarif !== k.hargaAkhir) bukanDewasa.push(`${nama}: kartu ${rp(k.hargaAkhir)}, Dewasa ${dws ? rp(dws.tarif) : '(tidak ada)'}, termurah ${rp(Math.min(...p.tarif_kategori.map((c) => c.tarif)))}`);
+        // (2) tarif normal tiap kategori = sel matriks CMS: kategori · kelas yang dijual jadwal · jenis kapal · ONLINE
+        const id = jadwalCms.get(p.kode_produk.replace(':', ''));
+        const kelas: number[] = id ? (((await ambil(`route/schedule/${id}`))?.class_quotas ?? []) as any[]).map((c) => Number(c.service_id)) : [];
+        const kapalId = jenisKapal.get(p.nama_layanan.trim().toLowerCase());
+        if (!kelas.length || kapalId === undefined) {
+          ringkas.push(`${nama}: dilewati (${!kelas.length ? 'kelas jadwal tidak terbaca' : 'jenis kapal tidak dikenal'})`);
+          continue;
+        }
+        for (const c of p.tarif_kategori) {
+          const cms = tarif.filter((t) => t.subject_code === c.kode && t.ship_type_id === kapalId && t.rate_group_id === 2 && kelas.includes(t.service_id)).map((t) => Number(t.value));
+          if (!cms.includes(c.tarif_normal)) bedaKategori.push(`${nama} ${c.kode}: web ${rp(c.tarif_normal)}, CMS (kelas ${kelas.join('/')}, ONLINE) [${cms.map(rp).join(', ') || 'kosong'}]`);
+        }
+        ringkas.push(`${nama}: ${p.tarif_kategori.map((c) => `${c.kode} ${rp(c.tarif)}`).join(', ')} (kelas ${kelas.join('/')})`);
+      }
+      test.info().annotations.push({ type: 'info', description: `Tarif per kategori di web ${tgl}: ${ringkas.join('; ')}` });
+      await cekTemuan(web, {
+        id: 'TR-T12',
+        judul: 'Harga "/ orang" di kartu jadwal web bukan tarif Dewasa',
+        langkah: [`Web Ferizy → Lembar → Padang Bai tanggal ${tgl} → kartu jadwal`, 'Bandingkan dengan data jadwal web (tarif per kategori)'],
+        ekspektasi: 'Harga kartu = tarif Dewasa (DWS) jadwal itu (setelah promo)',
+        aktual: bukanDewasa.join('; '),
+        cek: async () => expect(bukanDewasa).toEqual([]),
+      });
+      await cekTemuan(web, {
+        id: 'TR-T13',
+        judul: 'Tarif per kategori penumpang di web tidak sama dengan matriks Tarif Dasar CMS',
+        langkah: [`CMS → ${RUTE} → Tarif Dasar → Pejalan Kaki (kelas yang dijual jadwal, kolom ONLINE)`, `Web Ferizy → Lembar → Padang Bai tanggal ${tgl} → data tarif per kategori`],
+        ekspektasi: 'Tarif tiap kategori (Dewasa, Lansia, …) di web = sel matriks CMS untuk kelas yang dijual jadwal itu',
+        aktual: bedaKategori.join('; '),
+        cek: async () => expect(bedaKategori).toEqual([]),
       });
     } finally {
       await ctx.close();
