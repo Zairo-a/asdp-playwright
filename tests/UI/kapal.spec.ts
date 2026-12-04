@@ -65,7 +65,8 @@ test.describe('Kapal — daftar', () => {
     const p = new KapalPage(page);
     await p.goto();
     await p.filterAktivasi('Aktif');
-    await expect.poll(async () => (await p.nilaiKolom('Status')).every((s) => s === 'Aktif')).toBe(true);
+    // kapal aktif yang SKKP-nya lewat tampil "SKKP Kedaluwarsa" di kolom Status (mis. FETW354, SKKP s.d. 22 Okt 2026) — tetap kapal aktif
+    await expect.poll(async () => (await p.nilaiKolom('Status')).every((s) => s === 'Aktif' || s === 'SKKP Kedaluwarsa')).toBe(true);
     await p.goto();
     await p.filterAktivasi('Nonaktif');
     const status = await p.nilaiKolom('Status');
@@ -528,13 +529,15 @@ test.describe('Kapal — temuan', () => {
     const sel = p.baris(kedaluwarsa).locator(`td:nth-child(${i + 1})`);
     const teks = (await sel.innerText()).trim();
     const html = await sel.innerHTML();
-    const ditandai = /kedaluwarsa|expired|habis/i.test(teks) || /text-(red|destructive)|bg-(red|destructive)|badge/i.test(html);
+    // tanda boleh di kolom "SKKP s.d." ATAU di kolom Status (CMS sejak Des 2026: Status "SKKP Kedaluwarsa")
+    const status = (await p.sel(kedaluwarsa, 'Status')).trim();
+    const ditandai = /kedaluwarsa|expired|habis/i.test(teks) || /text-(red|destructive)|bg-(red|destructive)|badge/i.test(html) || /kedaluwarsa/i.test(status);
     await cekTemuan(page, {
       id: 'KP-T04',
       judul: 'SKKP yang sudah lewat masa berlakunya tidak ditandai di daftar kapal',
       langkah: ['Buka menu Kapal (Limit 100)', `Lihat kolom "SKKP s.d." kapal ${kedaluwarsa}`],
       ekspektasi: 'Kapal dengan SKKP kedaluwarsa diberi tanda (warna merah/label "Kedaluwarsa") agar tidak dioperasikan',
-      aktual: `Kolom SKKP s.d. kapal ${kedaluwarsa}: "${teks}" tanpa tanda kedaluwarsa`,
+      aktual: `Kapal ${kedaluwarsa}: SKKP s.d. "${teks}", Status "${status}" — tanpa tanda kedaluwarsa`,
       cek: async () => expect(ditandai).toBe(true),
       fokus: sel,
     });

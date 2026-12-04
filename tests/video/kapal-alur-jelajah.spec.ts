@@ -24,7 +24,7 @@ test('[Video] VID-KP-02 Kapal: cari → filter → urutkan GRT → kolom IMO →
   await page.goto('/vessels');
   await rekamBabak(n, 'Kapal · Menjelajah Data', 'CMS ASDP (dev) · hanya membaca, tidak ada data yang diubah', [
     babakCari(n, p, ADA),
-    babakFilterStatus(n, p, 'Aktif'),
+    babakFilterStatus(n, p, 'Aktif', 'Status', ['SKKP Kedaluwarsa']),
     babakSort(n, p, 'GRT', 'angka'),
     babakKolom(n, p, 'IMO'),
     babakHalaman(n, p),

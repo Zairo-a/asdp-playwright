@@ -49,7 +49,8 @@ export async function rekamBabak(n: Narasi, judul: string, keterangan: string, b
     }
   }
   await n.kartu(`Selesai · ${judul}`, hasil, 5_500).catch(() => {});
-  expect(gagal, 'semua babak alur harus berhasil').toEqual([]);
+  // nama babak yang gagal ditulis di baris PERTAMA pesan → selalu terbaca di dashboard (pesan dipotong 6 baris)
+  if (gagal.length) throw new Error(`${gagal.length} dari ${babak.length} babak gagal:\n${gagal.map((g) => `- ${g.slice(0, 200)}`).join('\n')}`);
 }
 
 /* ------------------------------------------------------------------ */
@@ -98,7 +99,8 @@ export const babakCariKosong = (n: Narasi, p: MasterDataPage, kata = 'ZZQATIDAKA
 });
 
 /** Filter Aktif / Nonaktif dari tombol Filter → semua baris kolom `kolom` sesuai. */
-export const babakFilterStatus = (n: Narasi, p: MasterDataPage, pilihan: 'Aktif' | 'Nonaktif', kolom = 'Status'): Babak => ({
+/** `boleh` = label status lain yang termasuk `pilihan`, mis. Kapal: "SKKP Kedaluwarsa" tetap kapal Aktif. */
+export const babakFilterStatus = (n: Narasi, p: MasterDataPage, pilihan: 'Aktif' | 'Nonaktif', kolom = 'Status', boleh: string[] = []): Babak => ({
   judul: `Filter status ${pilihan}`,
   async jalan() {
     await p.goto();
@@ -112,7 +114,7 @@ export const babakFilterStatus = (n: Narasi, p: MasterDataPage, pilihan: 'Aktif'
     await p.tungguData();
     const total = await p.totalData();
     if (total > 0) {
-      await expect.poll(async () => (await p.nilaiKolom(kolom)).every((s) => s === pilihan), { timeout: 10_000 }).toBe(true);
+      await expect.poll(async () => (await p.nilaiKolom(kolom)).every((s) => s === pilihan || boleh.includes(s)), { timeout: 10_000 }).toBe(true);
       await n.sorot(p.tabel, 1_500);
     } else await n.sorot(p.ringkasan, 1_200);
     await n.langkah(`✅ ${total} data — semua berstatus ${pilihan}`, 1_800);
